@@ -1,0 +1,23 @@
+# Changelog
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/).
+
+## [Unreleased]
+
+### Added
+- **`rp-track --health`**: checks a running `rp-track`; exit code 1 if a channel gets no answer
+  from Radio Paradise
+- **Sample configuration**: the channels Beyond..., Velvet, ParaSoul, Serenity and KFAT, and the
+  current names of the others
+
+### Changed
+- **Exit code**: `rp-track` and `rp-record` exit with 1 if the configuration, the database or the
+  output directory is not usable
+- **Configuration errors**: the message names the entry that is wrong
+- **`rp-track` log**: one line per track; everything else needs `--verbose`
+
+### Fixed
+- **`tracking.url` and `tracking.contact`** were ignored, `rp-track` always used built-in values
+- **`[recording]`** was required, even for `rp-track`
+- **Playlist**: a track could be missing or appear twice in the hour after daylight saving time
+  ends

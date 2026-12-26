@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import pathlib
 import re
 import sys
 from datetime import datetime
@@ -38,7 +39,9 @@ def parse_datetime_arg(text: str) -> datetime:
         raise argparse.ArgumentTypeError(msg)
 
 
-def setup_logger(loglevel: int = logging.INFO, logfile: str | None = None) -> None:
+def setup_logger(
+    loglevel: int = logging.INFO, logfile: str | pathlib.Path | None = None
+) -> None:
     logger_format = "%(asctime)s %(levelname)s -- %(message)s"
     if logfile:
         logging.basicConfig(filename=logfile, level=loglevel, format=logger_format)

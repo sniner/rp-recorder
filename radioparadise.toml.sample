@@ -1,6 +1,8 @@
+# Numbers and names: https://api.radioparadise.com/api/list_chan
+
 [[channels]]
 id = 0
-name = "Main Mix"
+name = "The Main Mix"
 
 [[channels]]
 id = 1
@@ -8,15 +10,36 @@ name = "Mellow Mix"
 
 [[channels]]
 id = 2
-name = "Rock Mix"
+name = "RockIt!"
 
 [[channels]]
 id = 3
-name = "World/Etc"
+name = "The Globe"
+
+[[channels]]
+id = 5
+name = "Beyond..."
+
+[[channels]]
+id = 9
+name = "Velvet"
+
+[[channels]]
+id = 13
+name = "ParaSoul"
+
+[[channels]]
+id = 42
+name = "Serenity"
+
+[[channels]]
+id = 945
+name = "KFAT"
 
 [tracking]
 url = "https://api.radioparadise.com/api/now_playing?chan=%s"
-contact = "your-email@example.com"
+# Sent to the API with each request, so that the operators can reach you.
+# contact = "https://example.com/about-me"
 database = "./rp_tracks.db"
 timezone = "Europe/Berlin"
 

@@ -38,7 +38,7 @@ def parse_arguments():
     return parser.parse_args()
 
 
-def main():
+def main() -> int:
     args = parse_arguments()
 
     utils.setup_logger(
@@ -69,16 +69,18 @@ def main():
             t.start()
         for t in threads:
             t.join()
-    except Exception as exc:
-        log.error("Fatal error: %s", exc)
+    except (config.ConfigError, OSError) as exc:
+        log.error("%s", exc)
+        return 1
     except KeyboardInterrupt:
         log.warning("Interrupted!")
     finally:
         log.info("FINISHED")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
 
 
 # vim: set et sw=4 ts=4:

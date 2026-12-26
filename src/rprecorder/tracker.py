@@ -4,10 +4,12 @@ import logging
 import pathlib
 import sqlite3
 import threading
+import time
 from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, tzinfo
+from importlib.metadata import version
 from typing import Any
 
 import requests
@@ -23,6 +25,15 @@ logger = logging.getLogger(__name__)
 
 
 Params = Sequence[Any] | Mapping[str, Any]
+
+# All in seconds
+MIN_WAIT = 5
+DEFAULT_WAIT = 30
+MIN_BACKOFF = 1
+MAX_BACKOFF = 60
+# How late an answer may be before a channel counts as silent. Longer than a
+# short outage of the API with a few attempts at MAX_BACKOFF.
+GRACE_PERIOD = 300
 
 
 class RPTrackDatabase:
@@ -54,6 +65,11 @@ class RPTrackDatabase:
         if self._connection:
             self._connection.close()
             self._connection = None
+
+    def open(self) -> None:
+        """Create the database if necessary and bring its tables up to date."""
+        with self._lock:
+            self._connect()
 
     @contextmanager
     def connect(self) -> Generator[sqlite3.Connection, None, None]:
@@ -185,7 +201,7 @@ class RPTrackDatabase:
         )
 
     def get_tracks(self, channel: int | None = None) -> Sequence[sqlite3.Row]:
-        if channel:
+        if channel is not None:
             return self._query_all(
                 "SELECT t.* FROM tracks AS t "
                 "INNER JOIN played AS p ON p.track=t.track "
@@ -213,7 +229,8 @@ class RPTrackDatabase:
 
     def add_to_playlist(self, channel: int, track: int):
         last = self._query_one(
-            "SELECT track FROM playlists WHERE channel=? ORDER BY time DESC LIMIT 1",
+            # By rowid, not by time: local times repeat when DST ends
+            "SELECT track FROM playlists WHERE channel=? ORDER BY rowid DESC LIMIT 1",
             (channel,),
         )
         if last is None or last["track"] != track:
@@ -242,10 +259,9 @@ class RPTrack:
             if not d.get(key):
                 return None
         # The API sends the year as a string, sometimes empty
-        year_raw = d.get("year", 0)
         try:
-            year = int(year_raw)
-        except Exception:
+            year = int(d.get("year", 0))
+        except (TypeError, ValueError):
             year = 0
         cover = str(d.get("cover") or "")
         return RPTrack(
@@ -257,141 +273,122 @@ class RPTrack:
         )
 
 
+def user_agent(contact: str | None) -> str:
+    """Identify the program, and its operator if a contact is configured."""
+    agent = f"rp-recorder/{version('rp-recorder')}"
+    return f"{agent} ({contact})" if contact else agent
+
+
 class RPTrackRecorder:
-    def __init__(self, db: RPTrackDatabase, channel: int):
+    def __init__(
+        self,
+        db: RPTrackDatabase,
+        channel: config.ChannelCfg,
+        conf: config.TrackingCfg,
+    ):
         self.db = db
-        self.channel = int(channel) if channel is not None else 0
-        self.active = True
+        self.channel = channel
+        self._url = conf.url.replace("{chan}", str(channel.id))
         self._cancel = threading.Event()
         self._session = requests.Session()
         self._session.headers.update(
             {
-                "User-Agent": "RPTrackRecorder/1.0 (+contact: your-email@example.com)",
+                "User-Agent": user_agent(conf.contact),
                 "Accept": "application/json",
             }
         )
+        self._due = time.monotonic() + GRACE_PERIOD
 
     def stop(self) -> None:
-        self.active = False
         self._cancel.set()
 
-    def _api_url(self, n: int) -> str:
-        return f"https://api.radioparadise.com/api/now_playing?chan={n}"
+    @property
+    def is_silent(self) -> bool:
+        """True if the API should have answered by now, but has not."""
+        return time.monotonic() > self._due
 
     def _fetch_now_playing(self, timeout: float = 10.0) -> dict[str, Any] | None:
         """Return the API answer, or None if the request failed."""
-        url = self._api_url(self.channel)
         try:
-            resp = self._session.get(url, timeout=timeout)
-            if resp.status_code != 200:
-                logger.warning(
-                    "Channel %s: Got HTTP %s from API", self.channel, resp.status_code
-                )
-                return None
-            return resp.json()  # type: ignore[no-any-return]
-        except requests.RequestException as e:
-            logger.warning("Channel %s: Request error: %s", self.channel, e)
+            resp = self._session.get(self._url, timeout=timeout)
+            resp.raise_for_status()
+            payload = resp.json()
+        except requests.RequestException as exc:
+            logger.warning("[%s] request failed: %s", self.channel.name, exc)
             return None
-        except ValueError as e:
-            logger.warning("Channel %s: Invalid JSON response: %s", self.channel, e)
+        if not isinstance(payload, dict):
+            logger.warning("[%s] unexpected answer: %r", self.channel.name, payload)
             return None
+        return payload
 
-    def _track_stream(self, base_wait: int = 30) -> Generator[RPTrack, None, None]:
-        """
-        Yield a track each time the 'now playing' entry changes.
+    def _track_stream(self) -> Generator[RPTrack, None, None]:
+        """Yield a track each time the 'now playing' entry changes."""
+        current: RPTrack | None = None
+        backoff = MIN_BACKOFF
 
-        'time' in the answer is the remaining play time in seconds.
-        """
-        current: dict[str, Any] = {}
-        backoff = 1.0  # seconds
-
-        while self.active:
+        while not self._cancel.is_set():
             payload = self._fetch_now_playing()
-            if not payload:
-                wait = min(max(1.0, backoff), 60.0)
-                logger.info("Channel %s: API down? Waiting %.1fs", self.channel, wait)
-                self._cancel.wait(wait)
-                backoff = min(backoff * 2.0, 60.0)
+            if payload is None:
+                logger.info("[%s] next attempt in %d s", self.channel.name, backoff)
+                self._cancel.wait(backoff)
+                backoff = min(backoff * 2, MAX_BACKOFF)
                 continue
+            backoff = MIN_BACKOFF
 
-            backoff = 1.0
+            wait = seconds_to_next_track(payload)
+            self._due = time.monotonic() + wait + GRACE_PERIOD
 
-            duration = base_wait
-            t = payload.get("time")
-            if t is not None:
-                try:
-                    duration = max(5, int(t) + 1)
-                except Exception:
-                    duration = base_wait
-                del payload["time"]
+            track = RPTrack.from_api(payload)
+            if track is None:
+                logger.debug("[%s] incomplete track: %s", self.channel.name, payload)
+            elif track != current:
+                current = track
+                yield track
 
-            if payload != current:
-                current = payload
-                track = RPTrack.from_api(payload)
-                if track is not None:
-                    yield track
-                else:
-                    logger.debug(
-                        "Channel %s: incomplete track: %s", self.channel, payload
-                    )
+            logger.debug("[%s] next request in %d s", self.channel.name, wait)
+            self._cancel.wait(wait)
 
-            logger.info("Channel %s: Waiting for %s seconds", self.channel, duration)
-            self._cancel.wait(duration)
+    def _store(self, track: RPTrack) -> None:
+        key = (track.artist, track.title, track.album, track.year)
+        row = self.db.get_track(*key)
+        if row is None:
+            self.db.add_track(*key, track.cover)
+            row = self.db.get_track(*key)
+        if row is None:
+            logger.warning("[%s] could not store: %s", self.channel.name, track)
+            return
 
-    def _record_once(self) -> None:
-        """Store new tracks until stop() is called."""
-        for track in self._track_stream():
-            row = self.db.get_track(track.artist, track.title, track.album, track.year)
-            if row is None:
-                self.db.add_track(
-                    track.artist, track.title, track.album, track.year, track.cover
-                )
-                row = self.db.get_track(
-                    track.artist, track.title, track.album, track.year
-                )
-
-            if not row:
-                logger.warning("Channel %s: Failed to read/add title", self.channel)
-                continue
-
-            track_id = row["track"]
-            cover_url_db = row["cover"]
-
-            logger.info(
-                "Channel %s: Now playing: #%s: %s", self.channel, track_id, dict(row)
-            )
-
-            # played & playlist
-            self.db.add_played(self.channel, track_id)
-            self.db.add_to_playlist(self.channel, track_id)
-
-            # Update cover if necessary
-            if (track.cover or "") and track.cover != cover_url_db:
-                logger.info(
-                    "Channel %s: Updating cover url on #%s", self.channel, track_id
-                )
-                self.db.set_cover(track_id, track.cover)
+        logger.info("[%s] %s - %s", self.channel.name, track.artist, track.title)
+        self.db.add_played(self.channel.id, row["track"])
+        self.db.add_to_playlist(self.channel.id, row["track"])
+        if track.cover and track.cover != row["cover"]:
+            self.db.set_cover(row["track"], track.cover)
 
     def record(self) -> None:
-        logger.info("Channel %s: tracking started", self.channel)
-        self.active = True
-        while self.active:
+        logger.debug("[%s] tracking started", self.channel.name)
+        while not self._cancel.is_set():
             try:
-                self._record_once()
-            except Exception as exc:
-                logger.error(
-                    "Channel %s: Exception occured: %s",
-                    self.channel,
-                    exc,
-                    exc_info=True,
-                )
+                for track in self._track_stream():
+                    self._store(track)
+            except Exception:
+                # One bad answer must not end the tracking of this channel
+                logger.exception("[%s] unexpected error", self.channel.name)
                 self._cancel.wait(10)
-        logger.info("Channel %s: tracking stopped", self.channel)
+        logger.debug("[%s] tracking stopped", self.channel.name)
+
+
+def seconds_to_next_track(payload: Mapping[str, Any]) -> int:
+    """Time until the current track ends, as announced by the API."""
+    try:
+        return max(MIN_WAIT, int(payload["time"]) + 1)
+    except (KeyError, TypeError, ValueError):
+        return DEFAULT_WAIT
 
 
 def create(
     conf: config.TrackingCfg,
     channels: Sequence[config.ChannelCfg],
 ) -> list[RPTrackRecorder]:
-    db = RPTrackDatabase(pathlib.Path(conf.database), channels, conf.timezone)
-    return [RPTrackRecorder(db, channel.id) for channel in channels]
+    db = RPTrackDatabase(conf.database, channels, conf.timezone)
+    db.open()
+    return [RPTrackRecorder(db, channel, conf) for channel in channels]
