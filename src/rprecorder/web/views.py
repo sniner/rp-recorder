@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+import time
 from collections import Counter
 from collections.abc import Sequence
 from datetime import date, datetime
@@ -10,6 +11,7 @@ from datetime import date, datetime
 from pydantic import BaseModel
 
 from rprecorder.library import HOUR, Arrival, ChannelLog, Library, Neighbour, Song
+from rprecorder.live import STREAMS, OnAir
 
 NEIGHBOURS = 8
 LATEST_PLAYS = 25
@@ -19,6 +21,7 @@ PAGE_SIZE = 60
 class ChannelRef(BaseModel):
     id: int
     name: str
+    stream: str | None = None
 
 
 class SongRef(BaseModel):
@@ -182,6 +185,28 @@ class HomeView(BaseModel):
     memories: list[Memory]
 
 
+class Follower(BaseModel):
+    song: SongRef
+    count: int
+    last_time: bool
+
+
+class NowView(BaseModel):
+    """The song on the air and what the recordings know about it."""
+
+    channel: ChannelRef
+    artist: str
+    title: str
+    album: str
+    year: int | None
+    cover: str
+    remaining: int | None
+    song: SongRef | None
+    plays: int
+    last: PlayView | None
+    followers: list[Follower]
+
+
 class SearchView(BaseModel):
     query: str
     artists: list[ArtistRef]
@@ -200,7 +225,11 @@ class Views:
     # Building blocks
 
     def _channel(self, channel: int) -> ChannelRef:
-        return ChannelRef(id=channel, name=self.lib.channels[channel].name)
+        return ChannelRef(
+            id=channel,
+            name=self.lib.channels[channel].name,
+            stream=STREAMS.get(channel),
+        )
 
     def _log(self, channel: int) -> ChannelLog:
         log = self.lib.channels.get(channel)
@@ -225,7 +254,7 @@ class Views:
     def _play(self, log: ChannelLog, pos: int) -> PlayView:
         return PlayView(
             time=self.lib.local(log.times[pos]),
-            channel=ChannelRef(id=log.id, name=log.name),
+            channel=self._channel(log.id),
             position=pos,
             song=self._song(self.lib.songs[log.songs[pos]]),
         )
@@ -314,6 +343,53 @@ class Views:
             if len(before):
                 found.append(Memory(years=years, play=self._play(log, before[-1])))
         return found
+
+    def now(self, channel: int, on_air: OnAir) -> NowView:
+        self._log(channel)
+        song = self.lib.find(on_air.name)
+        view = NowView(
+            channel=self._channel(channel),
+            artist=on_air.artist,
+            title=on_air.title,
+            # The stream names neither album nor year
+            album=on_air.album or (song.latest.album if song else ""),
+            year=on_air.year or (song.latest.year if song else 0) or None,
+            cover=on_air.cover or (song.latest.cover if song else ""),
+            remaining=on_air.remaining,
+            song=self._song(song) if song else None,
+            plays=0,
+            last=None,
+            followers=[],
+        )
+        if song is None:
+            return view
+        now = time.time()
+        found = [
+            (self.lib.channels[number], pos)
+            for number in song.plays
+            if (pos := self.lib.previous_play(song, number, now)) is not None
+        ]
+        # What another channel did only counts if this one never played the song
+        here = [f for f in found if f[0].id == channel]
+        if not found:
+            return view
+        log, pos = max(here or found, key=lambda f: f[0].times[f[1]])
+        view.last = self._play(log, pos)
+        view.plays = sum(1 for p in song.plays[log.id] if p <= pos)
+        view.followers = self._followers(song, log, pos)
+        return view
+
+    def _followers(self, song: Song, log: ChannelLog, last: int) -> list[Follower]:
+        """The two most frequent followers, and the one of the last play."""
+        latest = log.songs[last + 1] if log.is_adjacent(last) else None
+        near = self.lib.neighbours([song], 1, log.id)
+        shown = near[:2] + [n for n in near[2:] if n.song.id == latest]
+        return [
+            Follower(
+                song=self._song(n.song), count=n.count, last_time=n.song.id == latest
+            )
+            for n in shown
+        ]
 
     def song(self, track_id: int) -> SongView:
         song = self.lib.song(track_id)
@@ -504,3 +580,12 @@ def by_month(arrivals: Sequence[ArrivalView]) -> list[tuple[str, list[ArrivalVie
             groups.append((label, []))
         groups[-1][1].append(a)
     return groups
+
+
+def ago(moment: datetime) -> str:
+    """How long ago in words: "3 hours ago", "5 months ago"."""
+    hours = (datetime.now(moment.tzinfo) - moment).total_seconds() / 3600
+    for size, unit in ((24 * 365.25, "year"), (24 * 30.44, "month"), (24, "day")):
+        if hours >= 2 * size:
+            return f"{hours / size:.0f} {unit}s ago"
+    return f"{hours:.0f} hours ago" if hours >= 1.5 else "within the last hour"

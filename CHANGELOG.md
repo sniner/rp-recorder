@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **`rp-web`**: browse the recorded playlists in a web browser, from song to song, by artist,
   album, year and day, and see how long the playlist of a channel runs until it starts over; also
   as a REST API
+- **`rp-web` player**: listen to a channel while browsing, and see when the current song was last
+  played and what followed it so far
+
+### Fixed
+- **Track titles with an apostrophe** were cut off in the cuesheets and track lists of `rp-record`
 
 ## [0.2.0] - 2026-12-26
 

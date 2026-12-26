@@ -5,6 +5,7 @@ import re
 import time
 from collections.abc import Generator
 from dataclasses import dataclass
+from importlib.metadata import version
 
 import urllib3
 
@@ -13,7 +14,7 @@ from rprecorder import config
 log = logging.getLogger(__name__)
 
 
-USER_AGENT = "RPStreamRecorder/1.0 (+contact: your-email@example.com)"
+USER_AGENT = f"rp-recorder/{version('rp-recorder')}"
 
 _connection_pool = urllib3.PoolManager(retries=False)
 
@@ -25,8 +26,9 @@ class StreamChunk:
     meta_data: dict[str, str]
 
 
-_meta_sq = re.compile(r"(\w+)='([^']*)'")
-_meta_dq = re.compile(r'(\w+)="([^"]*)"')
+# A value ends at the quote before the semicolon: titles contain quotes, too
+_meta_sq = re.compile(r"(\w+)='(.*?)'(?:;|$)")
+_meta_dq = re.compile(r'(\w+)="(.*?)"(?:;|$)')
 
 
 # Example:

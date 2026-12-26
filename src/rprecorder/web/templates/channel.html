@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ view.channel.name }}{% endblock %}
 {% block main %}
-<h1>{{ view.channel.name }}</h1>
+<div class="stepper"><h1>{{ view.channel.name }}</h1>{{ m.listen(view.channel, "Listen") }}</div>
 <p class="lead">
   {{ view.songs|thousands }} songs in {{ view.plays|thousands }} plays since {{ view.first|day }}.
   {% if view.round_hours %}The playlist starts over about every {{ view.round_hours|period }}{% if view.round_songs %}, after roughly {{ view.round_songs|thousands }} songs{% endif %}.

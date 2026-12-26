@@ -5,7 +5,7 @@
   <h1>Last on the air</h1>
   <div class="now">
     {% for p in view.now %}
-    <div><p><a href="/channel/{{ p.channel.id }}">{{ p.channel.name }}</a> <span class="soft">{{ p.time|day }}, {{ p.time|clock }}</span></p>{{ m.row(p.song) }}</div>
+    <div><p>{{ m.listen(p.channel) }} <a href="/channel/{{ p.channel.id }}">{{ p.channel.name }}</a> <span class="soft">{{ p.time|day }}, {{ p.time|clock }}</span></p>{{ m.row(p.song) }}</div>
     {% endfor %}
   </div>
 </section>

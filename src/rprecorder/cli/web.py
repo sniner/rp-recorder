@@ -7,7 +7,7 @@ import sqlite3
 
 import uvicorn
 
-from rprecorder import config, library, utils
+from rprecorder import config, library, live, utils
 from rprecorder.web.app import create_app
 
 log = logging.getLogger(__name__)
@@ -57,7 +57,7 @@ def main() -> int:
     log.info("%d plays of %d songs", plays, len(lib.songs))
     log.info("Open http://%s:%d/ in a browser, stop with Ctrl-C", args.host, args.port)
     uvicorn.run(
-        create_app(lib),
+        create_app(lib, live.Live(tracking)),
         host=args.host,
         port=args.port,
         log_config=None,

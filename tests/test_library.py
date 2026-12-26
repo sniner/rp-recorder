@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from rprecorder import library
 from rprecorder.library import Library
+from rprecorder.live import Live, OnAir
 from rprecorder.web import views
 from rprecorder.web.app import create_app
 
@@ -17,6 +18,21 @@ START = datetime(2023, 5, 1, tzinfo=BERLIN)
 STEP = timedelta(minutes=4)
 # 150 songs of 4 minutes: a round of 10 hours
 ROUND = [f"Song {n}" for n in range(150)]
+
+
+class OffAir(Live):
+    """Radio Paradise as the tests want it, without a network."""
+
+    def __init__(self, song: OnAir | None = None):
+        self.song = song
+
+    def now(self, channel: int) -> OnAir | None:
+        return self.song
+
+
+def on_air(title: str) -> OnAir:
+    name = f"Artist - {title}"
+    return OnAir(name, "Artist", title, "Album", 1994, "", ends=None)
 
 
 class Recording:
@@ -183,7 +199,7 @@ def test_stays_end_when_a_song_is_dropped_but_not_at_a_pause(rec: Recording):
 def test_all_pages_and_the_api(rec: Recording):
     rec.play(ROUND * 3 + ["Fresh"] + ROUND)
     rec.play(["Song 1"], channel=2)
-    client = TestClient(create_app(rec.library()))
+    client = TestClient(create_app(rec.library(), OffAir()))
     song = client.get("/api/search", params={"q": "fresh"}).json()["songs"][0]
     paths = [
         "/",
@@ -216,7 +232,7 @@ def test_all_pages_and_the_api(rec: Recording):
 
 
 def test_unknown_things_are_not_found(rec: Recording):
-    client = TestClient(create_app(rec.library()))
+    client = TestClient(create_app(rec.library(), OffAir()))
     assert client.get("/").status_code == 200
     page = client.get("/song/1")
     assert page.status_code == 404
@@ -226,7 +242,7 @@ def test_unknown_things_are_not_found(rec: Recording):
 
 def test_names_are_escaped(rec: Recording):
     track = rec.track("<script>alert(1)</script>")
-    client = TestClient(create_app(rec.library()))
+    client = TestClient(create_app(rec.library(), OffAir()))
     assert "<script>alert" not in client.get(f"/song/{track}").text
 
 
@@ -235,3 +251,67 @@ def test_names_are_escaped(rec: Recording):
 )
 def test_period(hours: float, text: str):
     assert views.period(hours) == text
+
+
+def test_the_play_going_on_now_is_not_the_last_play(rec: Recording):
+    rec.play(["A", "B", "A"])
+    lib = rec.library()
+    song = lib.find("artist - a")
+    assert song is not None
+    log = lib.channels[0]
+    assert lib.previous_play(song, 0, log.times[2] + 60) == 0
+    assert lib.previous_play(song, 0, log.times[2] + library.DAY) == 2
+    assert lib.previous_play(song, 2, log.times[2]) is None
+
+
+def test_the_player_shows_what_followed(rec: Recording):
+    rec.play(["A", "B", "A", "B", "A", "C", "A", "C", "A", "D", "X"])
+    client = TestClient(create_app(rec.library(), OffAir(on_air("A"))))
+    now = client.get("/api/channels/0/now").json()
+    assert now["plays"] == 5
+    assert [
+        (f["song"]["title"], f["count"], f["last_time"]) for f in now["followers"]
+    ] == [
+        ("C", 2, False),
+        ("B", 2, False),
+        ("D", 1, True),
+    ]
+    page = client.get("/player/0")
+    assert page.status_code == 200
+    assert "last time" in page.text
+
+
+def test_the_player_falls_back_to_other_channels(rec: Recording):
+    rec.play(["A", "B"])
+    rec.play(["C"], channel=2)
+    client = TestClient(create_app(rec.library(), OffAir(on_air("A"))))
+    now = client.get("/api/channels/2/now").json()
+    assert (now["last"]["channel"]["id"], now["plays"]) == (0, 1)
+    assert "never here before" in client.get("/player/2").text
+
+
+def test_the_player_with_an_unknown_song_or_no_answer(rec: Recording):
+    rec.play(["A"])
+    client = TestClient(create_app(rec.library(), OffAir(on_air("Unheard"))))
+    assert "Never recorded before." in client.get("/player/0").text
+    assert client.get("/player/77").status_code == 404
+    silent = TestClient(create_app(rec.library(), OffAir()))
+    assert silent.get("/player/0").status_code == 502
+
+
+def test_search_sends_a_whole_page_unless_somebody_is_typing(rec: Recording):
+    rec.play(["A"])
+    client = TestClient(create_app(rec.library(), OffAir()))
+    typing = {"HX-Request": "true"}
+    assert "<main" not in client.get("/search?q=a", headers=typing).text
+    for header in ("HX-Boosted", "HX-History-Restore-Request"):
+        headers = typing | {header: "true"}
+        assert "<main" in client.get("/search?q=a", headers=headers).text
+
+
+@pytest.mark.parametrize(
+    ("hours", "text"),
+    [(0.5, "within the last hour"), (5, "5 hours ago"), (72, "3 days ago")],
+)
+def test_ago(hours: float, text: str):
+    assert views.ago(datetime.now(BERLIN) - timedelta(hours=hours)) == text

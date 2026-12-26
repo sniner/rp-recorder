@@ -19,6 +19,10 @@
 </a>
 {%- endmacro %}
 
+{% macro listen(channel, label="") -%}
+{% if channel.stream %}<button type="button" class="listen{{ " wide" if label }}" data-listen="{{ channel.id }}" data-stream="{{ channel.stream }}" data-name="{{ channel.name }}" aria-pressed="false" aria-label="Listen to {{ channel.name }}" title="Listen to {{ channel.name }}"><svg viewBox="0 0 10 10" aria-hidden="true"><path class="play" d="M2 1l7 4-7 4z"/><path class="stop" d="M2 2h6v6H2z"/></svg>{% if label %}<span class="play">{{ label }}</span><span class="stop">Stop</span>{% endif %}</button>{% endif %}
+{%- endmacro %}
+
 {% macro play_day(play) -%}
 <a href="/channel/{{ play.channel.id }}/{{ play.time.date() }}#p{{ play.position }}">{{ play.time|day }}, {{ play.time|clock }}</a>
 {%- endmacro %}

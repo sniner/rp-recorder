@@ -153,9 +153,14 @@ few seconds.
   is no login: anybody who can reach the address can see the playlists.
 - `--port`: port to listen on (default: `8000`)
 
-Everything is also available as JSON below `/api`; `/docs` lists the calls.
+The button next to a channel plays its stream. The player stays open while you
+walk on. It shows when the current song was last played and what followed it so far.
+With “Follow along”, the page changes to each new song as it starts.
 
-The browser loads the album covers from Radio Paradise.
+Everything is also available as JSON below `/api`, for example
+`/api/channels/2/now` for the current song of a channel; `/docs` lists the calls.
+
+The browser loads the album covers and the audio from Radio Paradise.
 
 Spellings and releases of a song are combined if artist and title are the same.
 “Not recorded” marks months without data: a song may have been played then.

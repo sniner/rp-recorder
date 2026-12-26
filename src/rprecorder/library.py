@@ -140,7 +140,7 @@ class Library:
         self.albums: dict[int, list[Track]] = {}
         self._song_of: dict[int, Song] = {}  # by track id
         self._album_of: dict[int, int] = {}  # by track id
-        self._song_keys: dict[tuple[str, str], Song] = {}
+        self._song_keys: dict[str, Song] = {}  # by "artist - title"
         self._artist_keys: dict[str, int] = {}
         self._album_keys: dict[tuple[str, str], int] = {}
         self._search: dict[int, str] = {}
@@ -201,10 +201,11 @@ class Library:
     def _add_track(self, track: Track) -> None:
         artist, title = artist_key(track.artist), normalize(track.title)
         artist_id = self._artist_keys.setdefault(artist, track.id)
-        song = self._song_keys.get((artist, title))
+        name = f"{artist} - {title}"
+        song = self._song_keys.get(name)
         if song is None:
             song = Song(track.id, artist_id)
-            self._song_keys[artist, title] = song
+            self._song_keys[name] = song
             self.songs[song.id] = song
             self.artists.setdefault(artist_id, []).append(song)
         song.tracks.append(track)
@@ -237,6 +238,10 @@ class Library:
     def song(self, track_id: int) -> Song | None:
         """The song any of its tracks belongs to."""
         return self._song_of.get(track_id)
+
+    def find(self, name: str) -> Song | None:
+        """The song called "Artist - Title" in any spelling."""
+        return self._song_keys.get(artist_key(name))
 
     def album_id(self, track: Track) -> int | None:
         return self._album_of.get(track.id)
@@ -284,6 +289,15 @@ class Library:
                         last[other] = max(last.get(other, 0.0), log.times[pos])
         found = [Neighbour(self.songs[i], n, last[i]) for i, n in counts.items()]
         return sorted(found, key=lambda n: (-n.count, -n.last))
+
+    def previous_play(self, song: Song, channel: int, now: float) -> int | None:
+        """Position of the last play on a channel, without the one going on now."""
+        log = self.channels[channel]
+        positions = song.plays.get(channel, array("q"))
+        for pos in reversed(positions):
+            if pos < len(log) - 1 or now - log.times[pos] > MAX_TRACK:
+                return pos
+        return None
 
     def artist_neighbours(self, artist_id: int) -> list[tuple[int, int]]:
         """Artists played next to this one, with the number of times."""

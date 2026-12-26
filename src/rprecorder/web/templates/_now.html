@@ -1,0 +1,23 @@
+{% import "_macros.html" as m %}
+<div class="playing" data-song="{{ view.song.id if view.song else "" }}" data-remaining="{{ view.remaining if view.remaining is not none else "" }}"
+     data-title="{{ view.title }}" data-artist="{{ view.artist }}" data-album="{{ view.album }}" data-cover="{{ view.cover }}">
+  {% if view.song %}<a href="/song/{{ view.song.id }}">{{ m.cover(view) }}</a>{% else %}{{ m.cover(view) }}{% endif %}
+  <div>
+    <p class="title">{% if view.song %}<a href="/song/{{ view.song.id }}">{{ view.title }}</a>{% else %}{{ view.title }}{% endif %}</p>
+    <p>{% if view.song %}<a href="/artist/{{ view.song.artist_id }}">{{ view.artist }}</a>{% else %}{{ view.artist }}{% endif %}</p>
+    <p class="soft"><a href="/channel/{{ view.channel.id }}">{{ view.channel.name }}</a> <span id="left"></span></p>
+  </div>
+</div>
+<div class="facts">
+{% if view.last %}
+  <p>Last played {% if view.last.channel.id != view.channel.id %}on {{ view.last.channel.name }}, never here before: {% endif %}{{ m.play_day(view.last) }} ({{ view.last.time|ago }}), {{ view.plays|thousands }} recorded play{{ "s" if view.plays != 1 }}.</p>
+  {% if view.followers %}
+  <p class="soft">What came after it so far</p>
+  <div class="followers">
+    {% for f in view.followers %}{{ m.row(f.song, f.count|string ~ "×" ~ (", last time" if f.last_time else "")) }}{% endfor %}
+  </div>
+  {% endif %}
+{% else %}
+  <p>Never recorded before.</p>
+{% endif %}
+</div>

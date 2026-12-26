@@ -11,8 +11,11 @@
   <script src="/static/covers.js"></script>
   <script src="/static/htmx.min.js" defer></script>
   <script src="/static/walk.js" defer></script>
+  <script src="/static/player.js" defer></script>
+  <meta name="htmx-config" content='{"responseHandling": [{"code": "204", "swap": false}, {"code": "[23]..", "swap": true}, {"code": "404", "swap": true}, {"code": "[45]..", "swap": false, "error": true}]}'>
 </head>
-<body>
+{# Links replace only #main, so that the player goes on while the listener walks #}
+<body hx-boost="true" hx-target="#main" hx-select="#main" hx-swap="outerHTML show:window:top">
 <header class="top">
   <a class="brand" href="/">rp-recorder</a>
   <nav>
@@ -24,14 +27,24 @@
     <input type="search" name="q" placeholder="Artist, title or album" aria-label="Search"
            value="{% block query %}{% endblock %}" autocomplete="off"
            hx-get="/search" hx-trigger="input changed delay:200ms, search" hx-target="#main"
-           hx-push-url="true">
+           hx-select="unset" hx-swap="innerHTML" hx-push-url="true">
   </form>
   <nav class="channels" aria-label="Channels">
-    {% for c in all_channels %}<a href="/channel/{{ c.id }}">{{ c.name }}</a>{% endfor %}
+    {% for c in all_channels %}<span>{{ m.listen(c) }}<a href="/channel/{{ c.id }}">{{ c.name }}</a></span>{% endfor %}
   </nav>
 </header>
-<main id="main">
+<main id="main" hx-history-elt>
 {% block main %}{% endblock %}
 </main>
+<aside id="player" aria-label="Player" hidden>
+  <div id="now"></div>
+  <div class="controls">
+    <button type="button" id="toggle" class="listen" aria-pressed="false" aria-label="Play or stop"><svg viewBox="0 0 10 10" aria-hidden="true"><path class="play" d="M2 1l7 4-7 4z"/><path class="stop" d="M2 2h6v6H2z"/></svg></button>
+    <input type="range" id="volume" min="0" max="1" step="0.02" aria-label="Volume">
+    <label title="Show the page of each song as it starts"><input type="checkbox" id="follow"> Follow along</label>
+    <button type="button" id="close" aria-label="Close the player">×</button>
+    <span id="status" role="status"></span>
+  </div>
+</aside>
 </body>
 </html>
