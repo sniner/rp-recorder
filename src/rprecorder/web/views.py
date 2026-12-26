@@ -5,13 +5,13 @@ from __future__ import annotations
 import random
 import time
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 
 from pydantic import BaseModel
 
 from rprecorder.library import HOUR, Arrival, ChannelLog, Library, Neighbour, Song
-from rprecorder.live import STREAMS, OnAir
+from rprecorder.live import OnAir
 
 NEIGHBOURS = 8
 LATEST_PLAYS = 25
@@ -219,8 +219,9 @@ class NotFound(LookupError):
 
 
 class Views:
-    def __init__(self, library: Library):
+    def __init__(self, library: Library, streams: Mapping[int, str]):
         self.lib = library
+        self.streams = streams
 
     # Building blocks
 
@@ -228,7 +229,7 @@ class Views:
         return ChannelRef(
             id=channel,
             name=self.lib.channels[channel].name,
-            stream=STREAMS.get(channel),
+            stream=self.streams.get(channel),
         )
 
     def _log(self, channel: int) -> ChannelLog:

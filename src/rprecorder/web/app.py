@@ -39,7 +39,7 @@ def get_views(request: Request) -> Views:
         library.refresh()
     except sqlite3.Error as exc:
         log.warning("%s: %s; showing what was read before", library.path, exc)
-    return Views(library)
+    return Views(library, request.app.state.live.streams)
 
 
 ViewsDep = Annotated[Views, Depends(get_views)]
@@ -227,7 +227,7 @@ def search_page(request: Request, v: ViewsDep, q: str = "") -> Response:
 def not_found(request: Request, exc: Exception) -> Response:
     if request.url.path.startswith("/api/"):
         return JSONResponse({"detail": str(exc)}, status_code=404)
-    v = Views(request.app.state.library)
+    v = Views(request.app.state.library, request.app.state.live.streams)
     context = {"message": str(exc), "all_channels": v.channels()}
     return templates.TemplateResponse(request, "missing.html", context, status_code=404)
 

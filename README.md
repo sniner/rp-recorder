@@ -160,7 +160,9 @@ With “Follow along”, the page changes to each new song as it starts.
 Everything is also available as JSON below `/api`, for example
 `/api/channels/2/now` for the current song of a channel; `/docs` lists the calls.
 
-The browser loads the album covers and the audio from Radio Paradise.
+The browser loads the album covers and the audio from Radio Paradise. `rp-web` reads
+the addresses of the streams from Radio Paradise's [list of stream links][2] once a
+day and uses built-in ones if the list is not available.
 
 Spellings and releases of a song are combined if artist and title are the same.
 “Not recorded” marks months without data: a song may have been played then.
@@ -183,3 +185,4 @@ pointing to the same audio file.
 Released under the 2-clause BSD license.
 
 [1]: https://radioparadise.com/
+[2]: https://radioparadise.com/listen/stream-links

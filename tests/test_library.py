@@ -26,6 +26,10 @@ class OffAir(Live):
     def __init__(self, song: OnAir | None = None):
         self.song = song
 
+    @property
+    def streams(self) -> dict[int, str]:
+        return {2: "https://example.com/rock"}
+
     def now(self, channel: int) -> OnAir | None:
         return self.song
 

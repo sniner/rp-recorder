@@ -7,6 +7,7 @@ import threading
 import time
 from collections import defaultdict
 from dataclasses import dataclass
+from typing import Any
 
 import httpx
 import urllib3
@@ -18,8 +19,21 @@ from rprecorder.tracker import RPTrack, user_agent
 
 log = logging.getLogger(__name__)
 
+STREAM_BASE = "https://stream.radioparadise.com/"
+# The data behind https://radioparadise.com/listen/stream-links
+STREAM_LIST = "https://vsh-sdata.radioparadise.com/api/pages"
+STREAM_LIST_QUERY = {
+    "filters[url][$eq]": "/listen/stream-links",
+    "pagination[pageSize]": "1",
+    "populate": "deep",
+}
+STREAM_QUALITY = "320k AAC"
+STREAM_LIST_LIFE = 24 * 3600
+STREAM_LIST_RETRY = 600
+
+# Used until the list has been read, and if Radio Paradise does not deliver it
 STREAMS = {
-    channel: f"https://stream.radioparadise.com/{name}"
+    channel: STREAM_BASE + name
     for channel, name in {
         0: "aac-320",
         1: "mellow-320",
@@ -38,6 +52,25 @@ STREAMS = {
 AUDIO_DELAY = 15
 # How long an answer is used if the end of the song is unknown
 SHORT_LIFE = 10
+
+
+def parse_streams(payload: Any) -> dict[int, str]:
+    """The stream of each channel, from the data of the page with the stream links.
+
+    Raises LookupError, TypeError, ValueError or AttributeError if it looks different
+    than expected.
+    """
+    streams: dict[int, str] = {}
+    for part in payload["data"][0]["attributes"]["content"]:
+        for entry in part.get("channelData") or []:
+            channel = entry["options"]
+            names = {option["label"]: option["value"] for option in channel["options"]}
+            # Serenity, for one, does not come in this quality
+            name = names.get(STREAM_QUALITY) or channel["default"]
+            streams[int(channel["chan"])] = STREAM_BASE + name
+    if not streams:
+        raise ValueError("no streams in the list")
+    return streams
 
 
 @dataclass(frozen=True)
@@ -67,6 +100,40 @@ class Live:
         )
         self._cache: dict[int, tuple[float, OnAir]] = {}
         self._locks: defaultdict[int, threading.Lock] = defaultdict(threading.Lock)
+        self._streams = STREAMS
+        self._streams_until = 0.0
+        self._streams_lock = threading.Lock()
+
+    @property
+    def streams(self) -> dict[int, str]:
+        """URL of the stream by channel. Never waits: a new list is read in a thread."""
+        with self._streams_lock:
+            due = time.time() >= self._streams_until
+            if due:
+                self._streams_until = time.time() + STREAM_LIST_RETRY
+        if due:
+            threading.Thread(target=self.load_streams, daemon=True).start()
+        return self._streams
+
+    def load_streams(self) -> None:
+        """Read the list of streams; if that fails, the previous one stays in use."""
+        try:
+            resp = self._client.get(STREAM_LIST, params=STREAM_LIST_QUERY)
+            resp.raise_for_status()
+            streams = parse_streams(resp.json())
+        except (
+            httpx.HTTPError,
+            LookupError,
+            TypeError,
+            ValueError,
+            AttributeError,
+        ) as exc:
+            log.warning("list of streams not read, using the previous one: %s", exc)
+            return
+        with self._streams_lock:
+            self._streams = streams
+            self._streams_until = time.time() + STREAM_LIST_LIFE
+        log.debug("%d streams in the list", len(streams))
 
     def now(self, channel: int) -> OnAir | None:
         """The song a listener hears, or None if Radio Paradise does not answer."""
@@ -112,7 +179,7 @@ class Live:
         )
 
     def _from_stream(self, channel: int) -> OnAir | None:
-        url = STREAMS.get(channel)
+        url = self.streams.get(channel)
         if url is None:
             return None
         ref = config.ChannelCfg(id=channel, name=str(channel))
