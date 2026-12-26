@@ -32,7 +32,33 @@ Copy the sample configuration file `radioparadise.toml.sample` to
 
 ### Using the Docker container
 
-*(to be documented)*
+The image `ghcr.io/sniner/rp-recorder` runs `rp-track` by default. It expects
+`radioparadise.toml` in `/data` and should keep its database there, too:
+
+```toml
+[tracking]
+database = "/data/rp_tracks.db"
+timezone = "Europe/Berlin"
+```
+
+```yaml
+services:
+  rp-track:
+    image: ghcr.io/sniner/rp-recorder:latest
+    restart: unless-stopped
+    stop_grace_period: 30s
+    volumes:
+      - ./data:/data
+```
+
+The container runs as user 1000, which needs write access to the directory. Use
+`user:` to run it as somebody else.
+
+Docker shows the container as unhealthy when Radio Paradise has sent no answer
+for a channel for more than five minutes. `docker inspect` names the channel.
+
+To record audio instead, run `rp-record --config /data/radioparadise.toml` in
+the container.
 
 ## CLI: `rp-record`
 
@@ -68,12 +94,16 @@ the played titles via the RP API and save bandwidth.
 
 `rp-track` writes the playlists into a SQLite3 database.
 
-Required configuration entries:
+It tracks every channel listed as `[[channels]]` in the configuration file. The
+sample file has all channels as of December 2026; the current list is at
+<https://api.radioparadise.com/api/list_chan>.
 
-- `tracking.url`: Radio Paradise API URL
-- `tracking.contact`: contact string used in API requests (don’t use your
+Configuration entries, all of them optional:
+
+- `tracking.url`: Radio Paradise API URL, with `{chan}` for the channel number
+- `tracking.contact`: contact string sent with each API request (don’t use your
   email address unless you’re comfortable exposing it)
-- `tracking.database`: SQLite database path
+- `tracking.database`: SQLite database path (default: `./rp-tracks.db`)
 - `tracking.timezone`: Timezone (e.g. `Europe/Berlin`) used in database
   entries or UTC if missing
 
@@ -82,6 +112,9 @@ Example: track all configured channels until interrupted with `Ctrl-C`:
 ```console
 $ uv run rp-track --config rp.toml
 ```
+
+`rp-track --health` checks a running `rp-track` that uses the same configuration
+file. It exits with 0 if all channels are tracked, and with 1 if not.
 
 There’s no dedicated CLI for querying the database. Use your preferred
 SQLite3 browser and inspect the tables or views.

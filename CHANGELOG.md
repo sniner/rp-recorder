@@ -5,6 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Added
+- **Docker image**: `ghcr.io/sniner/rp-recorder` for amd64 and arm64, see the README
 - **`rp-track --health`**: checks a running `rp-track`; exit code 1 if a channel gets no answer
   from Radio Paradise
 - **Sample configuration**: the channels Beyond..., Velvet, ParaSoul, Serenity and KFAT, and the
