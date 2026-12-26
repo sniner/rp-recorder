@@ -47,8 +47,8 @@ def setup_logger(
         logging.basicConfig(filename=logfile, level=loglevel, format=logger_format)
     else:
         logging.basicConfig(stream=sys.stderr, level=loglevel, format=logger_format)
-    # httpx logs every request at INFO
-    logging.getLogger("httpx").setLevel(max(loglevel, logging.WARNING))
+    # httpx2 logs every request at INFO
+    logging.getLogger("httpx2").setLevel(max(loglevel, logging.WARNING))
 
 
 # vim: set et sw=4 ts=4:

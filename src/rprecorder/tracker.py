@@ -12,7 +12,7 @@ from datetime import UTC, datetime, tzinfo
 from importlib.metadata import version
 from typing import Any
 
-import httpx
+import httpx2
 
 from rprecorder import config
 
@@ -294,7 +294,7 @@ class RPTrackRecorder:
         self.channel = channel
         self._url = conf.url.replace("{chan}", str(channel.id))
         self._cancel = threading.Event()
-        self._client = httpx.Client(
+        self._client = httpx2.Client(
             headers={
                 "User-Agent": user_agent(conf.contact),
                 "Accept": "application/json",
@@ -317,7 +317,7 @@ class RPTrackRecorder:
             resp = self._client.get(self._url, timeout=timeout)
             resp.raise_for_status()
             payload = resp.json()
-        except (httpx.HTTPError, ValueError) as exc:
+        except (httpx2.HTTPError, ValueError) as exc:
             logger.warning("[%s] request failed: %s", self.channel.name, exc)
             return None
         if not isinstance(payload, dict):

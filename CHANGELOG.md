@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **`rp-web` player**: listen to a channel while browsing, and see when the current song was last
   played and what followed it so far
 
+### Changed
+- **HTTPS connections of `rp-track`** are checked with the certificates of the operating system; a
+  minimal system may need the package `ca-certificates`
+
 ### Fixed
 - **Track titles with an apostrophe** were cut off in the cuesheets and track lists of `rp-record`
 

@@ -5,7 +5,7 @@ from collections.abc import Generator
 from datetime import UTC
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 
 from rprecorder import config, live, shoutcast
@@ -25,7 +25,7 @@ class RadioParadise:
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch, streamed: str | None):
         self.requests = 0
-        self.answer = httpx.Response(200, json=SONG)
+        self.answer = httpx2.Response(200, json=SONG)
         self.live = live.Live(
             config.TrackingCfg(
                 "https://example.com/{chan}", None, pathlib.Path("rp.db"), UTC
@@ -33,7 +33,7 @@ class RadioParadise:
         )
         # Not due, so that no thread asks for the list of streams
         self.live._streams_until = float("inf")
-        self.live._client = httpx.Client(transport=httpx.MockTransport(self._api))
+        self.live._client = httpx2.Client(transport=httpx2.MockTransport(self._api))
 
         def read_stream(_: object) -> Generator[shoutcast.StreamChunk, None, None]:
             if streamed is None:
@@ -42,7 +42,7 @@ class RadioParadise:
 
         monkeypatch.setattr(shoutcast.ShoutcastReader, "read_stream", read_stream)
 
-    def _api(self, _: httpx.Request) -> httpx.Response:
+    def _api(self, _: httpx2.Request) -> httpx2.Response:
         self.requests += 1
         return self.answer
 
@@ -64,7 +64,7 @@ SERENITY = options(42, "serenity", **{"64k_AAC+": "serenity", "FLAC": "serenity-
 
 def test_streams_come_from_the_list(monkeypatch: pytest.MonkeyPatch):
     rp = RadioParadise(monkeypatch, None)
-    rp.answer = httpx.Response(200, json=stream_list(ROCK, SERENITY))
+    rp.answer = httpx2.Response(200, json=stream_list(ROCK, SERENITY))
     rp.live.load_streams()
     assert rp.live.streams == {
         2: "https://stream.radioparadise.com/rock-320",
@@ -75,16 +75,16 @@ def test_streams_come_from_the_list(monkeypatch: pytest.MonkeyPatch):
 @pytest.mark.parametrize(
     "answer",
     [
-        httpx.Response(503),
-        httpx.Response(200, text="<html>"),
-        httpx.Response(200, json={"data": []}),
-        httpx.Response(200, json={"data": [{"attributes": None}]}),
-        httpx.Response(200, json=stream_list()),
-        httpx.Response(200, json=stream_list({"chan": 2})),
+        httpx2.Response(503),
+        httpx2.Response(200, text="<html>"),
+        httpx2.Response(200, json={"data": []}),
+        httpx2.Response(200, json={"data": [{"attributes": None}]}),
+        httpx2.Response(200, json=stream_list()),
+        httpx2.Response(200, json=stream_list({"chan": 2})),
     ],
 )
 def test_streams_without_a_usable_list(
-    monkeypatch: pytest.MonkeyPatch, answer: httpx.Response
+    monkeypatch: pytest.MonkeyPatch, answer: httpx2.Response
 ):
     rp = RadioParadise(monkeypatch, None)
     rp.answer = answer
@@ -122,7 +122,7 @@ def test_one_of_them_is_enough(monkeypatch: pytest.MonkeyPatch):
     rp = RadioParadise(monkeypatch, None)
     song = rp.live.now(0)
     assert song is not None and song.title == "Title"
-    rp.answer = httpx.Response(503)
+    rp.answer = httpx2.Response(503)
     assert rp.live.now(1) is None
 
 

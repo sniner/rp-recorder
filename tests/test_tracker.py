@@ -4,7 +4,7 @@ import time
 from datetime import UTC
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 
 from rprecorder import config, tracker
@@ -48,16 +48,16 @@ class FakeApi:
         self.urls: list[str] = []
         self.recorder: tracker.RPTrackRecorder | None = None
 
-    def __call__(self, request: httpx.Request) -> httpx.Response:
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
         self.urls.append(str(request.url))
         payload = self.payloads.pop(0)
         if not self.payloads and self.recorder:
             self.recorder.stop()
         if isinstance(payload, Exception):
             raise payload
-        if isinstance(payload, httpx.Response):
+        if isinstance(payload, httpx2.Response):
             return payload
-        return httpx.Response(200, json=payload)
+        return httpx2.Response(200, json=payload)
 
 
 @pytest.fixture(autouse=True)
@@ -79,8 +79,8 @@ def track(path: pathlib.Path, *payloads: Any) -> FakeApi:
     (rec,) = tracker.create(make_conf(path), [ROCK])
     api = FakeApi(*payloads)
     api.recorder = rec
-    rec._client = httpx.Client(
-        transport=httpx.MockTransport(api),
+    rec._client = httpx2.Client(
+        transport=httpx2.MockTransport(api),
         follow_redirects=True,
     )
     rec.record()
@@ -119,9 +119,9 @@ def test_failures_do_not_end_the_tracking(tmp_path: pathlib.Path):
     db = tmp_path / "rp.db"
     track(
         db,
-        httpx.ConnectError("down"),
-        httpx.Response(503),
-        httpx.Response(200, text="<html>"),
+        httpx2.ConnectError("down"),
+        httpx2.Response(503),
+        httpx2.Response(200, text="<html>"),
         ["not a dict"],
         {"artist": "x"},
         SONG,

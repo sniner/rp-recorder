@@ -16,8 +16,8 @@ RUN uv sync --locked --no-dev --no-editable
 
 FROM python:3.14-alpine
 
-# Alpine has no time zones, and [tracking] timezone needs them
-RUN apk add --no-cache tzdata \
+# tzdata for [tracking] timezone, ca-certificates to check HTTPS connections
+RUN apk add --no-cache ca-certificates tzdata \
     && adduser -D -u 1000 rp \
     && install -d -o rp -g rp /data
 

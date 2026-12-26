@@ -9,7 +9,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any
 
-import httpx
+import httpx2
 import urllib3
 
 from rprecorder import config
@@ -93,7 +93,7 @@ class Live:
 
     def __init__(self, conf: config.TrackingCfg):
         self._url = conf.url
-        self._client = httpx.Client(
+        self._client = httpx2.Client(
             headers={"User-Agent": user_agent(conf.contact)},
             follow_redirects=True,
             timeout=8,
@@ -122,7 +122,7 @@ class Live:
             resp.raise_for_status()
             streams = parse_streams(resp.json())
         except (
-            httpx.HTTPError,
+            httpx2.HTTPError,
             LookupError,
             TypeError,
             ValueError,
@@ -163,7 +163,7 @@ class Live:
             payload = resp.json()
             track = RPTrack.from_api(payload)
             left = float(payload["time"])
-        except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        except (httpx2.HTTPError, ValueError, TypeError, KeyError, AttributeError) as exc:
             log.warning("channel %d: no answer from the API: %s", channel, exc)
             return None
         if track is None:
