@@ -4,8 +4,8 @@ import time
 from datetime import UTC
 from typing import Any
 
+import httpx
 import pytest
-import requests
 
 from rprecorder import config, tracker
 
@@ -40,7 +40,7 @@ INSERT INTO played VALUES (2, 17);
 """
 
 
-class FakeSession:
+class FakeApi:
     """Answers with the given payloads, then stops the recorder."""
 
     def __init__(self, *payloads: Any):
@@ -48,17 +48,16 @@ class FakeSession:
         self.urls: list[str] = []
         self.recorder: tracker.RPTrackRecorder | None = None
 
-    def get(self, url: str, timeout: float) -> requests.Response:
-        self.urls.append(url)
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.urls.append(str(request.url))
         payload = self.payloads.pop(0)
         if not self.payloads and self.recorder:
             self.recorder.stop()
         if isinstance(payload, Exception):
             raise payload
-        resp = requests.Response()
-        resp.status_code = 200
-        resp.json = lambda **_: payload
-        return resp
+        if isinstance(payload, httpx.Response):
+            return payload
+        return httpx.Response(200, json=payload)
 
 
 @pytest.fixture(autouse=True)
@@ -76,13 +75,16 @@ def make_conf(path: pathlib.Path, contact: str | None = None) -> config.Tracking
     )
 
 
-def track(path: pathlib.Path, *payloads: Any) -> FakeSession:
+def track(path: pathlib.Path, *payloads: Any) -> FakeApi:
     (rec,) = tracker.create(make_conf(path), [ROCK])
-    session = FakeSession(*payloads)
-    session.recorder = rec
-    rec._session = session  # pyright: ignore[reportAttributeAccessIssue]
+    api = FakeApi(*payloads)
+    api.recorder = rec
+    rec._client = httpx.Client(
+        transport=httpx.MockTransport(api),
+        follow_redirects=True,
+    )
     rec.record()
-    return session
+    return api
 
 
 def query(path: pathlib.Path, sql: str) -> list[tuple[Any, ...]]:
@@ -91,14 +93,14 @@ def query(path: pathlib.Path, sql: str) -> list[tuple[Any, ...]]:
 
 
 def test_configured_url_is_used(tmp_path: pathlib.Path):
-    session = track(tmp_path / "rp.db", SONG)
-    assert session.urls == ["https://example.com/now?chan=2"]
+    api = track(tmp_path / "rp.db", SONG)
+    assert api.urls == ["https://example.com/now?chan=2"]
 
 
 def test_user_agent_names_the_contact(tmp_path: pathlib.Path):
     conf = make_conf(tmp_path / "rp.db", contact="https://example.com/me")
     (rec,) = tracker.create(conf, [ROCK])
-    agent = str(rec._session.headers["User-Agent"])
+    agent = str(rec._client.headers["User-Agent"])
     assert agent.startswith("rp-recorder/")
     assert agent.endswith("(https://example.com/me)")
     assert "(" not in tracker.user_agent(None)
@@ -115,7 +117,15 @@ def test_each_change_is_stored_once(tmp_path: pathlib.Path):
 
 def test_failures_do_not_end_the_tracking(tmp_path: pathlib.Path):
     db = tmp_path / "rp.db"
-    track(db, requests.ConnectionError("down"), ["not a dict"], {"artist": "x"}, SONG)
+    track(
+        db,
+        httpx.ConnectError("down"),
+        httpx.Response(503),
+        httpx.Response(200, text="<html>"),
+        ["not a dict"],
+        {"artist": "x"},
+        SONG,
+    )
     assert query(db, "SELECT count(*) FROM playlists") == [(1,)]
 
 

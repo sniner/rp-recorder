@@ -12,7 +12,7 @@ from datetime import UTC, datetime, tzinfo
 from importlib.metadata import version
 from typing import Any
 
-import requests
+import httpx
 
 from rprecorder import config
 
@@ -61,7 +61,7 @@ class RPTrackDatabase:
             self._connection = conn
         return self._connection
 
-    def _close(self):
+    def _close(self) -> None:
         if self._connection:
             self._connection.close()
             self._connection = None
@@ -191,10 +191,12 @@ class RPTrackDatabase:
             return tuple(row)  # type: ignore
 
     @staticmethod
-    def row_to_dict(row: sqlite3.Row) -> dict:
+    def row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
         return {k: row[k] for k in row.keys()}
 
-    def get_track(self, artist, title, album, year) -> sqlite3.Row | None:
+    def get_track(
+        self, artist: str, title: str, album: str, year: int
+    ) -> sqlite3.Row | None:
         return self._query_one(
             "SELECT * FROM tracks WHERE artist=? AND title=? AND album=? AND year=?",
             (artist, title, album, year),
@@ -211,23 +213,25 @@ class RPTrackDatabase:
         else:
             return self._query_all("SELECT * FROM tracks")
 
-    def add_track(self, artist: str, title: str, album: str, year: int, cover: str = ""):
+    def add_track(
+        self, artist: str, title: str, album: str, year: int, cover: str = ""
+    ) -> None:
         self._exec(
             "INSERT OR IGNORE INTO tracks(artist, title, album, year, cover) "
             "VALUES (?, ?, ?, ?, ?)",
             (artist, title, album, year, cover),
         )
 
-    def add_played(self, channel: int, track: int):
+    def add_played(self, channel: int, track: int) -> None:
         self._exec(
             "INSERT OR IGNORE INTO played(channel, track) VALUES (?, ?)",
             (channel, track),
         )
 
-    def set_cover(self, track: int, cover: str):
+    def set_cover(self, track: int, cover: str) -> None:
         self._exec("UPDATE tracks SET cover=? WHERE track=?", (cover, track))
 
-    def add_to_playlist(self, channel: int, track: int):
+    def add_to_playlist(self, channel: int, track: int) -> None:
         last = self._query_one(
             # By rowid, not by time: local times repeat when DST ends
             "SELECT track FROM playlists WHERE channel=? ORDER BY rowid DESC LIMIT 1",
@@ -290,12 +294,12 @@ class RPTrackRecorder:
         self.channel = channel
         self._url = conf.url.replace("{chan}", str(channel.id))
         self._cancel = threading.Event()
-        self._session = requests.Session()
-        self._session.headers.update(
-            {
+        self._client = httpx.Client(
+            headers={
                 "User-Agent": user_agent(conf.contact),
                 "Accept": "application/json",
-            }
+            },
+            follow_redirects=True,
         )
         self._due = time.monotonic() + GRACE_PERIOD
 
@@ -310,10 +314,10 @@ class RPTrackRecorder:
     def _fetch_now_playing(self, timeout: float = 10.0) -> dict[str, Any] | None:
         """Return the API answer, or None if the request failed."""
         try:
-            resp = self._session.get(self._url, timeout=timeout)
+            resp = self._client.get(self._url, timeout=timeout)
             resp.raise_for_status()
             payload = resp.json()
-        except requests.RequestException as exc:
+        except (httpx.HTTPError, ValueError) as exc:
             logger.warning("[%s] request failed: %s", self.channel.name, exc)
             return None
         if not isinstance(payload, dict):

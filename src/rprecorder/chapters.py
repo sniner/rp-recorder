@@ -3,7 +3,7 @@ from __future__ import annotations
 import pathlib
 import re
 from datetime import timedelta
-from typing import TextIO
+from typing import Self, TextIO
 
 
 def _xml_escape(s: str) -> str:
@@ -38,7 +38,7 @@ class MkaChapters:
         ss, ns = divmod(rem, 1_000_000_000)
         return f"{hh:02d}:{mm:02d}:{ss:02d}.{ns:09d}"
 
-    def _open_if_needed(self):
+    def _open_if_needed(self) -> None:
         if self._opened:
             return
         self._fh = open(self.path, "w", encoding="utf-8")
@@ -52,7 +52,7 @@ class MkaChapters:
             print("    </EditionDisplay>", file=self._fh)
         self._opened = True
 
-    def _close(self):
+    def _close(self) -> None:
         if self._opened and self._fh:
             print("  </EditionEntry>", file=self._fh)
             print("</Chapters>", file=self._fh)
@@ -60,7 +60,7 @@ class MkaChapters:
         self._fh = None
         self._opened = False
 
-    def close(self):
+    def close(self) -> None:
         self._close()
 
     def add_track(
@@ -92,9 +92,9 @@ class MkaChapters:
         print("      </ChapterDisplay>", file=self._fh)
         print("    </ChapterAtom>", file=self._fh)
 
-    def __enter__(self):
+    def __enter__(self) -> Self:
         self._open_if_needed()
         return self
 
-    def __exit__(self, exc_type, exc, tb):
+    def __exit__(self, *_exc: object) -> None:
         self._close()

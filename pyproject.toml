@@ -3,8 +3,8 @@ name = "rp-recorder"
 version = "0.2.0"
 requires-python = ">=3.11"
 dependencies = [
+    "httpx>=0.28",
     "urllib3",
-    "requests",
 ]
 description = "Logs tracks played on Radio Paradise channels and optionally records the audio streams"
 readme = "README.md"

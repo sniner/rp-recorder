@@ -34,7 +34,7 @@ class CueSheet:
         ff = total_frames % 75
         return f"{mm:02d}:{ss:02d}:{ff:02d}"
 
-    def _header(self):
+    def _header(self) -> str:
         item = "\n".join(
             [
                 f'PERFORMER "{self.performer}"',
