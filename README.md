@@ -57,6 +57,40 @@ The container runs as user 1000, which needs write access to the directory. Use
 Docker shows the container as unhealthy when Radio Paradise has sent no answer
 for a channel for more than five minutes. `docker inspect` names the channel.
 
+To browse the playlists as well, add a second container with `rp-web`. It uses the
+same image, configuration and database, and can be restarted without interrupting the
+tracking:
+
+```yaml
+services:
+  rp-track:
+    image: ghcr.io/sniner/rp-recorder:latest
+    restart: unless-stopped
+    stop_grace_period: 30s
+    volumes:
+      - ./data:/data
+
+  rp-web:
+    image: ghcr.io/sniner/rp-recorder:latest
+    command: rp-web --config /data/radioparadise.toml --host 0.0.0.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./data:/data
+    healthcheck:
+      test: ["CMD", "rp-web", "--health"]
+      interval: 1m
+      timeout: 10s
+      start_period: 30s
+```
+
+With `127.0.0.1` in `ports`, only the Docker host itself can open the pages. `rp-web`
+has no login; before you make it available to others, see [below](#cli-rp-web).
+Without `healthcheck`, Docker would check for `rp-track` in this container, too. On
+the very first start `rp-web` may be restarted a few times until `rp-track` has
+created the database.
+
 To record audio instead, run `rp-record --config /data/radioparadise.toml` in
 the container.
 
@@ -152,6 +186,8 @@ few seconds.
 - `--host`: address to listen on (default: `127.0.0.1`, this computer only). There
   is no login: anybody who can reach the address can see the playlists.
 - `--port`: port to listen on (default: `8000`)
+- `--health`: check a running `rp-web` with the same `--host` and `--port`; exits with
+  0 if it answers, and with 1 if not
 
 The button next to a channel plays its stream. The player stays open while you
 walk on. It shows when the current song was last played and what followed it so far.

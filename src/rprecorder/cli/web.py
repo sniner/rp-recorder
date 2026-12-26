@@ -5,12 +5,15 @@ import logging
 import pathlib
 import sqlite3
 
+import httpx2
 import uvicorn
 
 from rprecorder import config, library, live, utils
 from rprecorder.web.app import create_app
 
 log = logging.getLogger(__name__)
+
+HEALTH_TIMEOUT = 5  # seconds
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -32,12 +35,39 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--port", type=int, default=8000, help="Port to listen on (default: %(default)s)"
     )
+    parser.add_argument(
+        "--health",
+        action="store_true",
+        help="Check a running rp-web with the same --host and --port: exit code 0 if it "
+        "answers, 1 if not",
+    )
     return parser.parse_args()
+
+
+def check(host: str, port: int) -> tuple[bool, str]:
+    """Return whether rp-web answers, and a message that says why."""
+    # These stand for all addresses and cannot be connected to everywhere
+    host = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(host, host)
+    url = httpx2.URL(scheme="http", host=host, port=port, path="/api/channels")
+    try:
+        # A proxy from the environment must not be asked for a local address
+        with httpx2.Client(trust_env=False, timeout=HEALTH_TIMEOUT) as client:
+            client.get(url).raise_for_status()
+    except httpx2.HTTPStatusError as exc:
+        return False, f"rp-web has a problem: {url} returns {exc.response.status_code}"
+    except httpx2.HTTPError as exc:
+        return False, f"rp-web does not answer at {url}: {exc}"
+    return True, f"rp-web answers at {url}"
 
 
 def main() -> int:
     args = parse_arguments()
     utils.setup_logger(loglevel=logging.DEBUG if args.verbose else logging.INFO)
+
+    if args.health:
+        healthy, message = check(args.host, args.port)
+        print(message)
+        return 0 if healthy else 1
 
     try:
         tracking = config.load_config(args.config).tracking
