@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Years{% endblock %}
+{% block main %}
+<h1>Years</h1>
+<p class="soft">Number of songs by the year Radio Paradise gives for them. Choose a year to see its songs.</p>
+{% set recent = years|selectattr("year", "ge", 1950)|list %}
+{% set top = recent|map(attribute="songs")|max if recent else 1 %}
+<div class="sheet bars">
+  {% for y in recent %}
+  <a href="/year/{{ y.year }}" title="{{ y.year }}: {{ y.songs }} songs" aria-label="{{ y.year }}: {{ y.songs }} songs"><i style="height: {{ (100 * y.songs / top)|round(1) }}%"></i>{% if y.year % 10 == 0 %}<span>{{ y.year }}</span>{% endif %}</a>
+  {% endfor %}
+</div>
+{% set old = years|selectattr("year", "lt", 1950)|list %}
+{% if old %}
+<h2>Before 1950</h2>
+<p class="names">{% for y in old %}<a href="/year/{{ y.year }}">{{ y.year }}</a>{% endfor %}</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% set a = view.album %}
+{% block title %}{{ a.title }}, {{ a.artist }}{% endblock %}
+{% block main %}
+<img class="backdrop" src="{{ a.cover }}" alt="" aria-hidden="true">
+<div class="album">
+  {{ m.cover(a, large=True) }}
+  <section>
+    <h1>{{ a.title }}</h1>
+    <p class="artist"><a href="/artist/{{ a.artist_id }}">{{ a.artist }}</a>{% if a.year %}, <a href="/year/{{ a.year }}">{{ a.year }}</a>{% endif %}</p>
+    {% for s in view.songs %}{{ m.row(s, s.plays|thousands ~ "×") }}{% endfor %}
+  </section>
+</div>
+{% endblock %}

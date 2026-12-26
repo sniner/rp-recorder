@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% set url = "/channel/" ~ view.channel.id ~ "/" %}
+{% block title %}{{ view.channel.name }}, {{ view.day|day }}{% endblock %}
+{% block main %}
+<div class="stepper">
+  {% if view.previous %}<a rel="prev" href="{{ url }}{{ view.previous }}">← {{ view.previous|day }}</a>{% endif %}
+  <h1>{{ view.day|day }}</h1>
+  {% if view.next %}<a rel="next" href="{{ url }}{{ view.next }}">{{ view.next|day }} →</a>{% endif %}
+</div>
+<p class="tabs">{% for c in all_channels %}<a href="/channel/{{ c.id }}/{{ view.day }}" {% if c.id == view.channel.id %}aria-current="page"{% endif %}>{{ c.name }}</a>{% endfor %}
+  <input type="date" value="{{ view.day }}" aria-label="Day" onchange="if (this.value) location = '{{ url }}' + this.value"></p>
+<ol class="log">
+{% for p in view.plays %}<li id="p{{ p.position }}"><time>{{ p.time|clock }}</time>{{ m.row(p.song) }}</li>
+{% else %}<p>Nothing was recorded on {{ view.channel.name }} that day.</p>{% endfor %}
+</ol>
+{% endblock %}

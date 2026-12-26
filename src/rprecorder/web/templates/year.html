@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ view.year }}{% endblock %}
+{% block main %}
+<div class="stepper">
+  {% if view.previous %}<a rel="prev" href="/year/{{ view.previous }}">← {{ view.previous }}</a>{% endif %}
+  <h1>{{ view.year }}</h1>
+  {% if view.next %}<a rel="next" href="/year/{{ view.next }}">{{ view.next }} →</a>{% endif %}
+</div>
+<p class="soft">{{ view.songs|length }} songs, most played first</p>
+<div class="tiles">{% for s in view.songs %}{{ m.tile(s, s.plays|thousands ~ "×") }}{% endfor %}</div>
+{% endblock %}

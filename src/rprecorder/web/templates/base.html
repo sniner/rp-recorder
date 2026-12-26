@@ -1,0 +1,37 @@
+{% import "_macros.html" as m %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}{% endblock %} · rp-recorder</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/covers.js"></script>
+  <script src="/static/htmx.min.js" defer></script>
+  <script src="/static/walk.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">rp-recorder</a>
+  <nav>
+    <a href="/random">Random song</a>
+    <a href="/new">New</a>
+    <a href="/years">Years</a>
+  </nav>
+  <form action="/search" role="search">
+    <input type="search" name="q" placeholder="Artist, title or album" aria-label="Search"
+           value="{% block query %}{% endblock %}" autocomplete="off"
+           hx-get="/search" hx-trigger="input changed delay:200ms, search" hx-target="#main"
+           hx-push-url="true">
+  </form>
+  <nav class="channels" aria-label="Channels">
+    {% for c in all_channels %}<a href="/channel/{{ c.id }}">{{ c.name }}</a>{% endfor %}
+  </nav>
+</header>
+<main id="main">
+{% block main %}{% endblock %}
+</main>
+</body>
+</html>

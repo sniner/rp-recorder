@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% set s = view.song %}
+{% block title %}{{ s.title }}, {{ s.artist }}{% endblock %}
+{% block main %}
+<img class="backdrop" src="{{ s.cover }}" alt="" aria-hidden="true">
+<div class="crossing">
+  <section class="side before">
+    <h2>Before it</h2>
+    {% for n in view.before %}{{ m.row(n.song, n.count ~ "×") }}{% else %}<p class="soft">Nothing recorded.</p>{% endfor %}
+  </section>
+  <article class="here">
+    {{ m.cover(s, large=True) }}
+    <h1>{{ s.title }}</h1>
+    <p class="artist"><a href="/artist/{{ s.artist_id }}">{{ s.artist }}</a></p>
+    <ul class="releases">
+      {% for r in view.releases %}
+      <li>{% if r.album_id %}<a href="/album/{{ r.album_id }}">{{ r.album }}</a>{% endif %}
+        {% if r.year %}<a class="year" href="/year/{{ r.year }}">{{ r.year }}</a>{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </article>
+  <section class="side after">
+    <h2>After it</h2>
+    {% for n in view.after %}{{ m.row(n.song, n.count ~ "×") }}{% else %}<p class="soft">Nothing recorded.</p>{% endfor %}
+  </section>
+</div>
+
+{% if view.channels %}
+<section class="sheet">
+  <h2>When it was played</h2>
+  {% for c in view.channels %}
+  <div class="on">
+    <h3><a href="/channel/{{ c.channel.id }}">{{ c.channel.name }}</a></h3>
+    <p>
+      {{ c.plays|thousands }} play{{ "s" if c.plays != 1 }}{% if c.interval_hours %}, about every {{ c.interval_hours|period }}{% endif %}.
+      First on {{ c.first|day }}, last on {{ c.last|day }}{% if not c.stays[-1].open_end %}, then dropped from the playlist{% endif %}.
+    </p>
+    <div class="strip" style="--n: {{ c.months|length }}">
+      {% for x in c.months %}<i class="{{ "off" if not x.recorded and not x.value else "v0" if not x.value else "v1" if x.value < 2 else "v2" if x.value < 4 else "v3" if x.value < 10 else "v4" }}" title="{{ x.month }}: {{ "not recorded" if not x.recorded and not x.value else "%d plays"|format(x.value) }}"></i>{% endfor %}
+    </div>
+    {% if c.stays|length > 1 %}
+    <details>
+      <summary>In the playlist {{ c.stays|length }} times</summary>
+      <ul>{% for y in c.stays %}<li>{{ y.first|day }} to {{ y.last|day }}, {{ y.plays }} play{{ "s" if y.plays != 1 }}</li>{% endfor %}</ul>
+    </details>
+    {% endif %}
+  </div>
+  {% endfor %}
+  {{ m.year_scale(view.channels[0].months) }}
+  <p class="legend" aria-hidden="true"><i class="v0"></i>none <i class="v1"></i>1 <i class="v2"></i>2–3 <i class="v3"></i>4–9 <i class="v4"></i>10 or more plays a month <i class="off"></i>not recorded</p>
+</section>
+<section class="sheet">
+  <h2>Latest plays</h2>
+  <ul class="plays">{% for p in view.latest %}<li>{{ m.play_day(p) }} <span>{{ p.channel.name }}</span></li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

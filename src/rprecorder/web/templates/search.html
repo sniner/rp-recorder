@@ -1,0 +1,4 @@
+{% extends "base.html" %}
+{% block title %}Search{% endblock %}
+{% block query %}{{ view.query }}{% endblock %}
+{% block main %}{% include "_results.html" %}{% endblock %}

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Start{% endblock %}
+{% block main %}
+<section>
+  <h1>Last on the air</h1>
+  <div class="now">
+    {% for p in view.now %}
+    <div><p><a href="/channel/{{ p.channel.id }}">{{ p.channel.name }}</a> <span class="soft">{{ p.time|day }}, {{ p.time|clock }}</span></p>{{ m.row(p.song) }}</div>
+    {% endfor %}
+  </div>
+</section>
+<section>
+  <h2>Pick one and start walking</h2>
+  <div id="picks">{% with picks = view.picks %}{% include "_picks.html" %}{% endwith %}</div>
+</section>
+<div class="halves">
+  <section>
+    <h2>New in the playlists</h2>
+    {% for a in view.arrivals %}{{ m.row(a.song, a.time|day) }}{% endfor %}
+    <p><a href="/new">All new songs</a></p>
+  </section>
+  {% if view.memories %}
+  <section>
+    <h2>At this hour, years ago</h2>
+    {% for x in view.memories %}{{ m.row(x.play.song, x.play.time|day) }}{% endfor %}
+    <p class="soft">{{ view.memories[0].play.channel.name }}. Years without a recording are left out.</p>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

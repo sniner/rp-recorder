@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ view.artist.name }}{% endblock %}
+{% block main %}
+<h1>{{ view.artist.name }}</h1>
+<p class="soft">{{ view.artist.songs }} song{{ "s" if view.artist.songs != 1 }}, {{ view.artist.plays|thousands }} plays</p>
+<div class="halves">
+  <section>
+    <h2>Songs</h2>
+    {% for s in view.songs %}{{ m.row(s, s.plays|thousands ~ "×") }}{% endfor %}
+  </section>
+  <div>
+    {% if view.near %}
+    <section>
+      <h2>Often played next to</h2>
+      <p class="names">{% for a in view.near %}<a href="/artist/{{ a.id }}">{{ a.name }}</a>{% endfor %}</p>
+    </section>
+    {% endif %}
+    <section>
+      <h2>Albums</h2>
+      <div class="tiles small">
+      {% for a in view.albums %}
+      <a class="tile" href="/album/{{ a.id }}">{{ m.cover(a) }}<b>{{ a.title }}</b><span>{{ a.year or "" }}</span></a>
+      {% endfor %}
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

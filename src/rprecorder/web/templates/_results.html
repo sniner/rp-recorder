@@ -1,0 +1,7 @@
+{% import "_macros.html" as m %}
+<h1>Search</h1>
+{% if view.query.strip() %}
+<p class="soft">{{ view.total|thousands }} song{{ "s" if view.total != 1 }} for “{{ view.query }}”{% if view.total > view.songs|length %}, the {{ view.songs|length }} most played shown{% endif %}</p>
+{% endif %}
+{% if view.artists %}<p class="names">{% for a in view.artists %}<a href="/artist/{{ a.id }}">{{ a.name }}</a>{% endfor %}</p>{% endif %}
+<div class="tiles">{% for s in view.songs %}{{ m.tile(s, s.plays|thousands ~ "×") }}{% endfor %}</div>

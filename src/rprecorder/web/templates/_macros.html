@@ -1,0 +1,30 @@
+{% macro cover(song, large=False) -%}
+<img class="cover" src="{{ song.cover if large else song.cover|medium }}" alt="" loading="lazy"
+     onerror="coverMissing(this)">
+{%- endmacro %}
+
+{% macro row(song, note="") -%}
+<a class="row" href="/song/{{ song.id }}">
+  {{ cover(song) }}
+  <span class="what"><b>{{ song.title }}</b><span>{{ song.artist }}</span></span>
+  {% if note %}<span class="note">{{ note }}</span>{% endif %}
+</a>
+{%- endmacro %}
+
+{% macro tile(song, note="") -%}
+<a class="tile" href="/song/{{ song.id }}">
+  {{ cover(song) }}
+  <b>{{ song.title }}</b><span>{{ song.artist }}</span>
+  {% if note %}<small>{{ note }}</small>{% endif %}
+</a>
+{%- endmacro %}
+
+{% macro play_day(play) -%}
+<a href="/channel/{{ play.channel.id }}/{{ play.time.date() }}#p{{ play.position }}">{{ play.time|day }}, {{ play.time|clock }}</a>
+{%- endmacro %}
+
+{% macro year_scale(months) -%}
+<div class="scale" style="--n: {{ months|length }}" aria-hidden="true">
+  {% for m in months %}{% if m.month.endswith("-01") %}<span style="grid-column: {{ loop.index }} / span {{ [12, months|length - loop.index0]|min }}">{{ m.month[:4] }}</span>{% endif %}{% endfor %}
+</div>
+{%- endmacro %}

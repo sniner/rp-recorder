@@ -2,6 +2,13 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Added
+- **`rp-web`**: browse the recorded playlists in a web browser, from song to song, by artist,
+  album, year and day, and see how long the playlist of a channel runs until it starts over; also
+  as a REST API
+
 ## [0.2.0] - 2026-12-26
 
 ### Added

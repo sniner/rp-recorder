@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}{{ view.channel.name }}{% endblock %}
+{% block main %}
+<h1>{{ view.channel.name }}</h1>
+<p class="lead">
+  {{ view.songs|thousands }} songs in {{ view.plays|thousands }} plays since {{ view.first|day }}.
+  {% if view.round_hours %}The playlist starts over about every {{ view.round_hours|period }}{% if view.round_songs %}, after roughly {{ view.round_songs|thousands }} songs{% endif %}.
+  {% else %}Not recorded long enough to tell when the playlist starts over.{% endif %}
+</p>
+{% set known = view.rounds|selectattr("value")|list %}
+{% if known %}
+{% set top = known|map(attribute="value")|max %}
+<section class="sheet">
+  <h2>How long until it starts over</h2>
+  <div class="columns" style="--n: {{ view.rounds|length }}">
+    {% for x in view.rounds %}<i class="{{ "off" if not x.recorded }}" title="{{ x.month }}: {{ x.value|period if x.value else "changed too much to tell" if x.recorded else "not recorded" }}"><b style="height: {{ (100 * x.value / top)|round(1) }}%"></b></i>{% endfor %}
+    <span class="top">{{ top|period }}</span>
+  </div>
+  {{ m.year_scale(view.rounds) }}
+</section>
+{% endif %}
+<div class="halves">
+  <section>
+    <h2>Latest plays</h2>
+    {% for p in view.latest %}{{ m.row(p.song, p.time|clock) }}{% endfor %}
+    <p><a href="/channel/{{ view.channel.id }}/{{ view.last.date() }}">The whole day, {{ view.last|day }}</a></p>
+  </section>
+  <div>
+  {% if view.changes %}
+    {% set c = view.changes %}
+    <p class="soft">The last complete round, {{ c.start|day }} to {{ c.end|day }}, compared with the one before: {{ c.kept|thousands }} songs stayed.</p>
+    {% for title, songs in [("Came in", c.added), ("Dropped out", c.removed)] %}
+    <section>
+      <h2>{{ title }} ({{ songs|length }})</h2>
+      {% for s in songs[:15] %}{{ m.row(s, s.plays|thousands ~ "×") }}{% endfor %}
+      {% if songs|length > 15 %}<details><summary>{{ songs|length - 15 }} more</summary>{% for s in songs[15:] %}{{ m.row(s, s.plays|thousands ~ "×") }}{% endfor %}</details>{% endif %}
+    </section>
+    {% endfor %}
+  {% endif %}
+    <p><a href="/new?channel={{ view.channel.id }}">Everything new on {{ view.channel.name }}</a></p>
+  </div>
+</div>
+{% endblock %}

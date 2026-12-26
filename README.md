@@ -116,8 +116,7 @@ $ uv run rp-track --config rp.toml
 `rp-track --health` checks a running `rp-track` that uses the same configuration
 file. It exits with 0 if all channels are tracked, and with 1 if not.
 
-There’s no dedicated CLI for querying the database. Use your preferred
-SQLite3 browser and inspect the tables or views.
+To look at the recorded playlists, use `rp-web` (below) or any SQLite3 browser.
 
 Example SQL query:
 
@@ -135,6 +134,31 @@ JOIN channels AS ch ON ch.channel = pl.channel
 JOIN tracks   AS tr ON tr.track   = pl.track
 ORDER BY pl.time;
 ```
+
+## CLI: `rp-web`
+
+`rp-web` shows the recorded playlists in a web browser. Start with a song and see
+what was played before and after it, when and on which channels it was played, and
+continue from there to other songs, artists, albums, years and days.
+
+```console
+$ uv run rp-web --config rp.toml
+```
+
+It uses `tracking.database` and `tracking.timezone` from the configuration file,
+only reads the database and can run next to `rp-track`. New plays appear within a
+few seconds.
+
+- `--host`: address to listen on (default: `127.0.0.1`, this computer only). There
+  is no login: anybody who can reach the address can see the playlists.
+- `--port`: port to listen on (default: `8000`)
+
+Everything is also available as JSON below `/api`; `/docs` lists the calls.
+
+The browser loads the album covers from Radio Paradise.
+
+Spellings and releases of a song are combined if artist and title are the same.
+“Not recorded” marks months without data: a song may have been played then.
 
 ## Cuesheets
 

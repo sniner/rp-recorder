@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% set base = "/new?channel=" ~ view.channel.id ~ "&page=" if view.channel else "/new?page=" %}
+{% block title %}New songs{% endblock %}
+{% block main %}
+<h1>New {{ "on " ~ view.channel.name if view.channel else "songs" }}</h1>
+<p class="tabs"><a href="/new" {% if not view.channel %}aria-current="page"{% endif %}>Anywhere</a>
+  {% for c in all_channels %}<a href="/new?channel={{ c.id }}" {% if view.channel and view.channel.id == c.id %}aria-current="page"{% endif %}>{{ c.name }}</a>{% endfor %}</p>
+<p class="soft">Songs by the first time they were recorded. What was there from the start of the recording is left out.</p>
+{% for label, group in view.arrivals|by_month %}
+<section>
+  <h2>{{ label }}</h2>
+  <div class="tiles">
+  {% for a in group %}
+    {{ m.tile(a.song, (a.channel.name ~ ", " if not view.channel else "") ~ a.time|day) }}
+  {% endfor %}
+  </div>
+</section>
+{% else %}
+<p>Nothing yet. A song counts as new here once the channel has been recorded for a complete round.</p>
+{% endfor %}
+<div class="stepper">
+  {% if view.page > 1 %}<a rel="prev" href="{{ base }}{{ view.page - 1 }}">← Newer</a>{% endif %}
+  <span class="soft">Page {{ view.page }} of {{ view.pages }}</span>
+  {% if view.page < view.pages %}<a rel="next" href="{{ base }}{{ view.page + 1 }}">Older →</a>{% endif %}
+</div>
+{% endblock %}
