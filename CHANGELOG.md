@@ -2,7 +2,7 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-26
 
 ### Added
 - **Docker image**: `ghcr.io/sniner/rp-recorder` for amd64 and arm64, see the README
