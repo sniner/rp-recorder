@@ -4,13 +4,11 @@ import logging
 import pathlib
 import re
 import threading
-
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
 
 from rprecorder import chapters, config, cuesheet, shoutcast
-
 
 log = logging.getLogger(__name__)
 
@@ -58,9 +56,7 @@ class RPRecorder:
             cover=metadata.get("streamurl", ""),
         )
 
-    def _write_metadata(
-        self, filepos: int, timepos: float, meta: dict[str, str]
-    ) -> None:
+    def _write_metadata(self, filepos: int, timepos: float, meta: dict[str, str]) -> None:
         t = self._track_info(timepos, meta)
         if self._cue_file:
             _ = self._cue_file.add_track(filepos, timepos, t.title, t.cover)

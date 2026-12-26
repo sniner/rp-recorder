@@ -3,9 +3,7 @@ from __future__ import annotations
 import logging
 import pathlib
 import re
-
 from datetime import timedelta
-
 
 log = logging.getLogger(__name__)
 
@@ -73,9 +71,7 @@ class CueSheet:
         self.track_no += 1
         return item
 
-    def add_track(
-        self, filepos: int, timepos: float, track: str, cover_url: str
-    ) -> str:
+    def add_track(self, filepos: int, timepos: float, track: str, cover_url: str) -> str:
         entry = self._track_entry(filepos, timepos, track, cover_url)
         if self.path:
             with open(self.path, "a") as f:

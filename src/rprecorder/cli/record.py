@@ -4,11 +4,9 @@ import argparse
 import logging
 import pathlib
 import threading
-
 from datetime import datetime, timedelta
 
 from rprecorder import config, recorder, utils
-
 
 log = logging.getLogger(__name__)
 
@@ -65,8 +63,7 @@ def main():
         recorders = recorder.create(conf.recording, conf.streams, output_dir)
         params = (end_time,)
         threads = [
-            threading.Thread(target=r.record, args=params, daemon=True)
-            for r in recorders
+            threading.Thread(target=r.record, args=params, daemon=True) for r in recorders
         ]
         for t in threads:
             t.start()

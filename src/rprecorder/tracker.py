@@ -4,16 +4,15 @@ import logging
 import pathlib
 import sqlite3
 import threading
-
+from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timezone, tzinfo
-from typing import Any, Generator, Mapping, Sequence
-
-from rprecorder import config
+from datetime import UTC, datetime, tzinfo
+from typing import Any
 
 import requests
 
+from rprecorder import config
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +34,7 @@ class RPTrackDatabase:
     ):
         self.path = path
         self.channels = channels
-        self._timezone = tz or timezone.utc
+        self._timezone = tz or UTC
         self._connection: sqlite3.Connection | None = None
         self._lock: threading.Lock = threading.Lock()
 
@@ -62,7 +61,7 @@ class RPTrackDatabase:
 
     @contextmanager
     def transaction(self) -> Generator[sqlite3.Connection, None, None]:
-        """Serialisierte Transaktion: BEGIN/COMMIT/ROLLBACK."""
+        """Run a block in a transaction; only one at a time."""
         with self._lock:
             conn = self._connect()
             try:
@@ -91,7 +90,7 @@ class RPTrackDatabase:
             return conn.execute(sql, params).fetchall()
 
     def sync_channels(self, items: list[tuple[int, str]]) -> None:
-        # benötigt SQLite mit UPSERT (üblich seit 3.24)
+        # UPSERT needs SQLite 3.24 or later
         sql = """
         INSERT INTO channels(channel, name) VALUES(?, ?)
         ON CONFLICT(channel) DO UPDATE SET name=excluded.name
@@ -171,7 +170,7 @@ class RPTrackDatabase:
     def checkpoint(self, mode: str = "FULL") -> tuple[int, int, int]:
         """Modes: PASSIVE | FULL | RESTART | TRUNCATE"""
         with self.connect() as conn:
-            # gibt (busy, log, ckpt) zurück, aber Python sqlite3 liefert Rows
+            # The row holds (busy, log, checkpointed)
             row = conn.execute(f"PRAGMA wal_checkpoint({mode});").fetchone()
             return tuple(row)  # type: ignore
 
@@ -196,9 +195,7 @@ class RPTrackDatabase:
         else:
             return self._query_all("SELECT * FROM tracks")
 
-    def add_track(
-        self, artist: str, title: str, album: str, year: int, cover: str = ""
-    ):
+    def add_track(self, artist: str, title: str, album: str, year: int, cover: str = ""):
         self._exec(
             "INSERT OR IGNORE INTO tracks(artist, title, album, year, cover) "
             "VALUES (?, ?, ?, ?, ?)",
@@ -240,11 +237,11 @@ class RPTrack:
 
     @staticmethod
     def from_api(d: dict[str, Any]) -> RPTrack | None:
-        # Pflichtfelder prüfen
+        # Required fields
         for key in ("artist", "title", "album"):
             if not d.get(key):
                 return None
-        # year robust parsen
+        # The API sends the year as a string, sometimes empty
         year_raw = d.get("year", 0)
         try:
             year = int(year_raw)
@@ -282,7 +279,7 @@ class RPTrackRecorder:
         return f"https://api.radioparadise.com/api/now_playing?chan={n}"
 
     def _fetch_now_playing(self, timeout: float = 10.0) -> dict[str, Any] | None:
-        """Holt JSON; gibt None bei Fehlern zurück (wir backoffen dann)."""
+        """Return the API answer, or None if the request failed."""
         url = self._api_url(self.channel)
         try:
             resp = self._session.get(url, timeout=timeout)
@@ -301,26 +298,24 @@ class RPTrackRecorder:
 
     def _track_stream(self, base_wait: int = 30) -> Generator[RPTrack, None, None]:
         """
-        Generator liefert RPTrack-Dicts, wenn sich der 'now playing' Eintrag ändert.
-        Wartet gemäß 'time' (falls vorhanden), minimal 5s.
+        Yield a track each time the 'now playing' entry changes.
+
+        'time' in the answer is the remaining play time in seconds.
         """
         current: dict[str, Any] = {}
-        backoff = 1.0  # Sekunden, exponentiell bei API-Fehlern
+        backoff = 1.0  # seconds
 
         while self.active:
             payload = self._fetch_now_playing()
             if not payload:
-                # Backoff bei API-Fehlern, capped
                 wait = min(max(1.0, backoff), 60.0)
                 logger.info("Channel %s: API down? Waiting %.1fs", self.channel, wait)
                 self._cancel.wait(wait)
                 backoff = min(backoff * 2.0, 60.0)
                 continue
 
-            # Reset des Backoffs nach erfolgreichem Fetch
             backoff = 1.0
 
-            # Dauer bis zum nächsten Poll
             duration = base_wait
             t = payload.get("time")
             if t is not None:
@@ -330,7 +325,6 @@ class RPTrackRecorder:
                     duration = base_wait
                 del payload["time"]
 
-            # Gleichheit checken auf dem rohen Payload (stabil genug für unseren Zweck)
             if payload != current:
                 current = payload
                 track = RPTrack.from_api(payload)
@@ -338,14 +332,14 @@ class RPTrackRecorder:
                     yield track
                 else:
                     logger.debug(
-                        "Channel %s: unvollständiger Track: %s", self.channel, payload
+                        "Channel %s: incomplete track: %s", self.channel, payload
                     )
 
             logger.info("Channel %s: Waiting for %s seconds", self.channel, duration)
             self._cancel.wait(duration)
 
     def _record_once(self) -> None:
-        """Verarbeitet neue 'now playing' Items, bis stop() aufgerufen wird."""
+        """Store new tracks until stop() is called."""
         for track in self._track_stream():
             row = self.db.get_track(track.artist, track.title, track.album, track.year)
             if row is None:

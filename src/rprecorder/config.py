@@ -3,7 +3,6 @@ from __future__ import annotations
 import logging
 import pathlib
 import tomllib
-
 from dataclasses import dataclass
 from datetime import tzinfo
 from typing import Any
@@ -29,7 +28,7 @@ class ChannelCfg:
 
 @dataclass
 class TrackingCfg:
-    url: str  # e.g. "https://...now_playing?chan=%s" oder "...?chan={chan}"
+    url: str  # e.g. "https://...now_playing?chan=%s" or "...?chan={chan}"
     contact: str  # for User-Agent
     database: pathlib.Path  # SQLite database path
     timezone: tzinfo
@@ -63,7 +62,7 @@ class AppConfig:
 
 
 def _coerce_url_template(s: str) -> str:
-    # %s → {chan}, damit klarer
+    # %s is the older placeholder
     return s.replace("%s", "{chan}")
 
 

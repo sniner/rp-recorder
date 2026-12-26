@@ -3,14 +3,12 @@ from __future__ import annotations
 import logging
 import re
 import time
-
+from collections.abc import Generator
 from dataclasses import dataclass
-from typing import Generator
 
 import urllib3
 
 from rprecorder import config
-
 
 log = logging.getLogger(__name__)
 
@@ -39,7 +37,7 @@ def _parse_metablock(meta: bytes) -> dict[str, str]:
         s = raw.decode("utf-8")
     except UnicodeDecodeError:
         s = raw.decode("latin-1", errors="replace")
-    # Primär: Shoutcast-Standard mit einfachen Quotes
+    # Shoutcast uses single quotes, some servers send double quotes
     items = _meta_sq.findall(s)
     if not items:
         items = _meta_dq.findall(s)

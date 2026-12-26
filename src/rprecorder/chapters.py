@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import pathlib
 import re
-
 from datetime import timedelta
 from typing import TextIO
 
@@ -32,7 +31,7 @@ class MkaChapters:
                 pos.days * 86400 + pos.seconds
             ) * 1_000_000_000 + pos.microseconds * 1_000
         else:
-            # pos = Sekunden als float seit Start
+            # pos is in seconds since the start
             total_ns = int(pos * 1_000_000_000)
         hh, rem = divmod(total_ns, 3_600 * 1_000_000_000)
         mm, rem = divmod(rem, 60 * 1_000_000_000)
@@ -67,9 +66,7 @@ class MkaChapters:
     def add_track(
         self, timepos: float | timedelta, track: str, _cover_url: str = ""
     ) -> None:
-        """
-        Fügt ein Kapitel hinzu. `track` erwartet "Artist - Title" oder nur "Title".
-        """
+        """Add a chapter; `track` is "Artist - Title" or just "Title"."""
         self._open_if_needed()
         assert self._fh is not None
 
@@ -83,7 +80,7 @@ class MkaChapters:
 
         ts = self._ts_hhmmss_ns(timepos)
 
-        # ChapterUID kann mkvmerge selbst erzeugen; wir zählen hoch, damit es stabil bleibt
+        # mkvmerge could create the UIDs itself, but they would differ on each run
         uid = self._chapter_uid
         self._chapter_uid += 1
 
@@ -95,7 +92,6 @@ class MkaChapters:
         print("      </ChapterDisplay>", file=self._fh)
         print("    </ChapterAtom>", file=self._fh)
 
-    # Optional: Kontextmanager
     def __enter__(self):
         self._open_if_needed()
         return self

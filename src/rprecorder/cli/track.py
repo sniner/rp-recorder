@@ -8,7 +8,6 @@ import threading
 
 from rprecorder import config, tracker, utils
 
-
 log = logging.getLogger(__name__)
 
 
