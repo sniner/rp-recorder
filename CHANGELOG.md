@@ -4,6 +4,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+- **`rp-web`** has an icon for the browser tab and for bookmarks
+
 ### Fixed
 - **`rp-web`** kept `rp-track` from writing while it read a large database at its start; `rp-track`
   reported "database is locked" and tried again a few seconds later
