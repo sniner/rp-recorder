@@ -10,8 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   as a REST API
 - **`rp-web` player**: listen to a channel while browsing, and see when the current song was last
   played and what followed it so far
-- **`rp-web --health`**: checks a running `rp-web`; the README has an example with `rp-track` and
-  `rp-web` in two containers
+- **`rp-web --health`**: checks a running `rp-web`
+- **`docker-compose.yml`**: example that runs `rp-track` and `rp-web` in two containers
 
 ### Changed
 - **HTTPS connections of `rp-track`** are checked with the certificates of the operating system; a

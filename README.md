@@ -32,64 +32,35 @@ Copy the sample configuration file `radioparadise.toml.sample` to
 
 ### Using the Docker container
 
-The image `ghcr.io/sniner/rp-recorder` runs `rp-track` by default. It expects
-`radioparadise.toml` in `/data` and should keep its database there, too:
+The file [`docker-compose.yml`](docker-compose.yml) starts two containers from the
+image `ghcr.io/sniner/rp-recorder`: `rp-track` records the playlists, and `rp-web`
+shows them in the browser. Either can be restarted without interrupting the other.
 
-```toml
-[tracking]
-database = "/data/rp_tracks.db"
-timezone = "Europe/Berlin"
-```
+1. Copy `docker-compose.yml` to a directory of its own and create the directory `data`
+   next to it. The containers run as user 1000, which needs write access to `data`. Use
+   `user:` to run them as somebody else.
+2. Copy `radioparadise.toml.sample` to `data/radioparadise.toml`. The database should be
+   in `/data`, too:
 
-```yaml
-services:
-  rp-track:
-    image: ghcr.io/sniner/rp-recorder:latest
-    restart: unless-stopped
-    stop_grace_period: 30s
-    volumes:
-      - ./data:/data
-```
+   ```toml
+   [tracking]
+   database = "/data/rp_tracks.db"
+   timezone = "Europe/Berlin"
+   ```
 
-The container runs as user 1000, which needs write access to the directory. Use
-`user:` to run it as somebody else.
+3. Start both with `docker compose up -d` and open <http://localhost:8000>.
 
-Docker shows the container as unhealthy when Radio Paradise has sent no answer
-for a channel for more than five minutes. `docker inspect` names the channel.
-
-To browse the playlists as well, add a second container with `rp-web`. It uses the
-same image, configuration and database, and can be restarted without interrupting the
-tracking:
-
-```yaml
-services:
-  rp-track:
-    image: ghcr.io/sniner/rp-recorder:latest
-    restart: unless-stopped
-    stop_grace_period: 30s
-    volumes:
-      - ./data:/data
-
-  rp-web:
-    image: ghcr.io/sniner/rp-recorder:latest
-    command: rp-web --config /data/radioparadise.toml --host 0.0.0.0
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:8000:8000"
-    volumes:
-      - ./data:/data
-    healthcheck:
-      test: ["CMD", "rp-web", "--health"]
-      interval: 1m
-      timeout: 10s
-      start_period: 30s
-```
+On the very first start `rp-web` may be restarted a few times until `rp-track` has
+created the database.
 
 With `127.0.0.1` in `ports`, only the Docker host itself can open the pages. `rp-web`
 has no login; before you make it available to others, see [below](#cli-rp-web).
-Without `healthcheck`, Docker would check for `rp-track` in this container, too. On
-the very first start `rp-web` may be restarted a few times until `rp-track` has
-created the database.
+
+Docker shows `rp-track` as unhealthy when Radio Paradise has sent no answer for a
+channel for more than five minutes; `docker inspect` names the channel. It shows
+`rp-web` as unhealthy when the pages do not answer.
+
+If you only want to record the playlists, remove `rp-web` from the file.
 
 To record audio instead, run `rp-record --config /data/radioparadise.toml` in
 the container.

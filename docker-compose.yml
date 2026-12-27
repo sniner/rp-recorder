@@ -1,0 +1,26 @@
+# Example: track the playlists with rp-track and browse them with rp-web.
+# ./data holds radioparadise.toml and the database; user 1000 needs write access to it.
+
+services:
+  rp-track:
+    image: ghcr.io/sniner/rp-recorder:latest
+    restart: unless-stopped
+    stop_grace_period: 30s
+    volumes:
+      - ./data:/data
+
+  rp-web:
+    image: ghcr.io/sniner/rp-recorder:latest
+    command: rp-web --config /data/radioparadise.toml --host 0.0.0.0
+    restart: unless-stopped
+    ports:
+      # Only this computer can open the pages: rp-web has no login
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./data:/data
+    healthcheck:
+      # The check in the image is for rp-track
+      test: ["CMD", "rp-web", "--health"]
+      interval: 1m
+      timeout: 10s
+      start_period: 30s
