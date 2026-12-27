@@ -1,7 +1,8 @@
 // The player: the audio stream of a channel and what is known about the current song.
 // It sits outside of #main and therefore survives walking from page to page.
 (() => {
-  const POLL = 15; // seconds between requests while the end of a song is unknown
+  // Seconds between requests. The server knows the exact end 10 s before it is heard.
+  const POLL = 8;
   const RETRIES = 5;
   const $ = (id) => document.getElementById(id);
   const audio = new Audio();
@@ -9,6 +10,7 @@
   let wanted = false; // the listener wants to hear something
   let retries = 0;
   let current = ""; // artist and title on display
+  let shown = ""; // the HTML on display, without the remaining time
   let ends = null; // when the current song is over, in ms
   let refresh, reconnect;
 
@@ -70,17 +72,25 @@
     } catch {
       if (asked !== channel || !wanted) return;
       ends = null;
-      if (!current) $("now").textContent = `${asked.name}: the current song is not known.`;
+      if (!current) {
+        $("now").textContent = `${asked.name}: the current song is not known.`;
+        shown = "";
+      }
     }
     clearTimeout(refresh);
-    refresh = setTimeout(update, (wait + 1) * 1000);
+    refresh = setTimeout(update, (Math.min(wait, POLL) + 0.5) * 1000);
   }
 
   // Returns the seconds until the song ends, if known
   function show(html) {
-    $("now").innerHTML = html;
-    htmx.process($("now"));
-    const { song, remaining, title, artist, album, cover } = $("now").firstElementChild.dataset;
+    const content = html.replace(/ data-remaining="\d*"/, "");
+    if (content !== shown) {
+      $("now").innerHTML = html;
+      htmx.process($("now"));
+      shown = content;
+    }
+    const remaining = html.match(/ data-remaining="(\d*)"/)[1];
+    const { song, title, artist, album, cover } = $("now").firstElementChild.dataset;
     ends = remaining === "" ? null : Date.now() + remaining * 1000;
     countdown();
     const name = `${channel.id} ${artist} - ${title}`;
@@ -109,6 +119,7 @@
     current = "";
     $("follow").checked = false;
     $("now").replaceChildren();
+    shown = "";
     $("player").hidden = true;
     if ("mediaSession" in navigator) navigator.mediaSession.metadata = null;
   }
@@ -122,6 +133,7 @@
         channel = { id, stream, name };
         current = "";
         $("now").textContent = name;
+        shown = "";
       }
       $("player").hidden = false;
       start();

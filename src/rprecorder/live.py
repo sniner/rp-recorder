@@ -6,7 +6,7 @@ import logging
 import threading
 import time
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import httpx2
@@ -47,11 +47,21 @@ STREAMS = {
     }.items()
 }
 
-# The server sends 10 s of audio in advance, and the title in the stream changes about
-# 5 s after the end that the API announces (measured in December 2026).
-AUDIO_DELAY = 15
-# How long an answer is used if the end of the song is unknown
-SHORT_LIFE = 10
+# The server sends 10 s of audio in advance: the listener hears a title that much later
+# than it appears in the stream (measured in December 2026)
+AUDIO_DELAY = 10
+# The stream of a channel is read as long as somebody asks at least this often. Browsers
+# slow down the timers of a silent page in the background to one per minute.
+IDLE = 150
+# How long to wait for the first title of a stream
+FIRST_TITLE = 5
+# The time between two questions to the API if the song in the stream is not in it
+API_INTERVAL = 30
+# Stream and API can be minutes apart, but not more than this
+MAX_OFFSET = 900
+# Announcements between two songs are shorter than this. They have a title in the stream,
+# but the API counts them as a part of the song before.
+ANNOUNCEMENT = 20
 
 
 def parse_streams(payload: Any) -> dict[int, str]:
@@ -89,7 +99,7 @@ class OnAir:
 
 
 class Live:
-    """Asks Radio Paradise, but only once per song however many people listen."""
+    """Asks Radio Paradise once, however many people listen."""
 
     def __init__(self, conf: config.TrackingCfg):
         self._url = conf.url
@@ -98,7 +108,7 @@ class Live:
             follow_redirects=True,
             timeout=8,
         )
-        self._cache: dict[int, tuple[float, OnAir]] = {}
+        self._watches: dict[int, Watch] = {}
         self._locks: defaultdict[int, threading.Lock] = defaultdict(threading.Lock)
         self._streams = STREAMS
         self._streams_until = 0.0
@@ -138,23 +148,26 @@ class Live:
     def now(self, channel: int) -> OnAir | None:
         """The song a listener hears, or None if Radio Paradise does not answer."""
         with self._locks[channel]:
-            until, song = self._cache.get(channel, (0.0, None))
-            if song and time.time() < until:
-                return song
-            song = self._ask(channel)
-            if song:
-                until = song.ends or time.time() + SHORT_LIFE
-                self._cache[channel] = (until, song)
-            return song
+            watch = self._watches.setdefault(channel, Watch(channel))
+            watch.follow(self.streams.get(channel))
+            streamed = watch.heard()
+            name = streamed.name if streamed else None
+            announced = watch.find(name)
+            if announced is None and time.time() >= watch.ask_api:
+                self._ask(watch)
+                announced = watch.find(name)
+            if streamed is None:
+                return announced
+            return replace(announced or streamed, ends=watch.end_of(streamed.name))
 
-    def _ask(self, channel: int) -> OnAir | None:
-        announced = self._from_api(channel)
-        streamed = self._from_stream(channel)
-        # On some channels the API is several songs away from the stream
-        if announced and streamed:
-            same = artist_key(announced.name) == artist_key(streamed.name)
-            return announced if same else streamed
-        return streamed or announced
+    def _ask(self, watch: Watch) -> None:
+        song = self._from_api(watch.channel)
+        watch.ask_api = time.time() + API_INTERVAL
+        if song is not None:
+            watch.announce(song)
+            if song.ends is not None and song.ends > time.time():
+                # There is nothing new before
+                watch.ask_api = song.ends + 1
 
     def _from_api(self, channel: int) -> OnAir | None:
         try:
@@ -175,34 +188,143 @@ class Live:
             album=track.album,
             year=track.year,
             cover=track.cover,
-            ends=time.time() + left + AUDIO_DELAY,
+            ends=time.time() + left,
         )
 
-    def _from_stream(self, channel: int) -> OnAir | None:
-        url = self.streams.get(channel)
-        if url is None:
-            return None
-        ref = config.ChannelCfg(id=channel, name=str(channel))
+
+class Watch:
+    """Follows the titles in the stream of a channel while somebody listens to it.
+
+    The stream is ahead of the API or behind it, by seconds or minutes, and each channel
+    by a time of its own. It shows when a song ends in both.
+    """
+
+    def __init__(self, channel: int):
+        self.channel = channel
+        self.ask_api = 0.0  # when to ask the API again
+        self.offset: float | None = None  # from the end in the API to the one here
+        self._announced: dict[str, OnAir] = {}  # by artist_key()
+        self._latest: OnAir | None = None  # the last one from the API
+        self._ended: dict[str, float] = {}  # by artist_key()
+        self._songs: list[tuple[float, OnAir]] = []  # the last two, with their start
+        self._asked = 0.0
+        self._first = threading.Event()
+        self._lock = threading.Lock()
+        self._thread: threading.Thread | None = None
+
+    def follow(self, url: str | None) -> None:
+        """Read the stream for the next IDLE seconds."""
+        self._asked = time.time()
+        if url is None or (self._thread is not None and self._thread.is_alive()):
+            return
+        with self._lock:
+            # Songs may have changed since the stream was read last
+            self._songs = []
+        self._first.clear()
+        self._thread = threading.Thread(target=self._read, args=(url,), daemon=True)
+        self._thread.start()
+
+    def heard(self) -> OnAir | None:
+        """The song that has reached the listener."""
+        if self._thread is not None:
+            self._first.wait(FIRST_TITLE)
+        with self._lock:
+            if len(self._songs) == 2 and time.time() < self._songs[1][0] + AUDIO_DELAY:
+                return self._songs[0][1]
+            return self._songs[-1][1] if self._songs else None
+
+    def find(self, name: str | None) -> OnAir | None:
+        """What the API said about a song, or its current one without a name."""
+        with self._lock:
+            if name is not None:
+                return self._announced.get(artist_key(name))
+            song = self._latest
+            over = song is None or song.ends is None or song.ends <= time.time()
+            return None if over else song
+
+    def end_of(self, name: str) -> float | None:
+        """When the listener has heard a song to its end, if that is known."""
+        key = artist_key(name)
+        with self._lock:
+            if key in self._ended:
+                return self._ended[key] + AUDIO_DELAY
+            song = self._announced.get(key)
+            if song is None or song.ends is None or self.offset is None:
+                return None
+            end = song.ends + self.offset + AUDIO_DELAY
+            # The song is still going on, so the calculation must be wrong
+            return end if end > time.time() else None
+
+    def announce(self, song: OnAir) -> None:
+        with self._lock:
+            key = artist_key(song.name)
+            self._latest = song
+            self._announced[key] = song
+            if self.offset is None and key in self._ended:
+                self._compare(key, self._ended[key])
+
+    def title(self, song: OnAir) -> None:
+        """Note the title in the stream."""
+        with self._lock:
+            if self._songs and self._songs[-1][1].name == song.name:
+                return
+            now = time.time()
+            if self._songs:
+                started, before = self._songs[-1]
+                self._ended[artist_key(before.name)] = now
+                if len(self._songs) == 2 and now - started < ANNOUNCEMENT:
+                    before = self._songs[0][1]
+                self._compare(artist_key(before.name), now)
+            self._forget(artist_key(song.name))
+            self._songs = [*self._songs[-1:], (now, song)]
+        self._first.set()
+
+    def _compare(self, key: str, ended: float) -> None:
+        song = self._announced.get(key)
+        if song is None or song.ends is None:
+            return
+        offset = ended - song.ends
+        if abs(offset) <= MAX_OFFSET:
+            self.offset = offset
+            log.debug("channel %d: stream and API differ by %.0f s", self.channel, offset)
+
+    def _forget(self, playing: str) -> None:
+        """Drop what is over, and an earlier play of the song that starts now."""
+        self._ended.pop(playing, None)
+        old = time.time() - 2 * MAX_OFFSET
+        self._ended = {k: t for k, t in self._ended.items() if t > old}
+        self._announced = {
+            k: s for k, s in self._announced.items() if s.ends is None or s.ends > old
+        }
+
+    def _read(self, url: str) -> None:
+        ref = config.ChannelCfg(id=self.channel, name=str(self.channel))
         chunks = ShoutcastReader(config.StreamCfg(ref, url, "aac")).read_stream()
         try:
-            # The first block already names the current song
-            chunk = next(chunks, None)
+            for chunk in chunks:
+                if song := _streamed(chunk.meta_data):
+                    self.title(song)
+                if time.time() - self._asked > IDLE:
+                    break
         except (OSError, urllib3.exceptions.HTTPError) as exc:
-            log.warning("channel %d: no answer from the stream: %s", channel, exc)
-            return None
+            log.warning("channel %d: no answer from the stream: %s", self.channel, exc)
         finally:
             chunks.close()
-        name = chunk.meta_data.get("streamtitle", "") if chunk else ""
-        if not chunk or not name:
-            return None
-        artist, separator, title = name.partition(" - ")
-        cover = chunk.meta_data.get("streamurl", "").replace("http://", "https://")
-        return OnAir(
-            name=name,
-            artist=artist if separator else "",
-            title=title if separator else name,
-            album="",
-            year=0,
-            cover=cover if "/covers/" in cover else "",
-            ends=None,
-        )
+            self._first.set()
+
+
+def _streamed(meta: dict[str, str]) -> OnAir | None:
+    name = meta.get("streamtitle", "")
+    if not name:
+        return None
+    artist, separator, title = name.partition(" - ")
+    cover = meta.get("streamurl", "").replace("http://", "https://")
+    return OnAir(
+        name=name,
+        artist=artist if separator else "",
+        title=title if separator else name,
+        album="",
+        year=0,
+        cover=cover if "/covers/" in cover else "",
+        ends=None,
+    )
