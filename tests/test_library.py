@@ -146,6 +146,25 @@ def test_times_without_an_offset_are_local(rec: Recording):
     assert log.times[1] - log.times[0] == pytest.approx(240.123456)
 
 
+def test_rp_track_can_write_while_the_database_is_read(
+    rec: Recording, monkeypatch: pytest.MonkeyPatch
+):
+    rec.play(ROUND)
+    monkeypatch.setattr(library, "BATCH", 40)
+    lib = Library(rec.path, BERLIN)
+    add_play = lib._add_play
+
+    def write_and_add(channel: int, song: library.Song, moment: float) -> None:
+        if not lib.channels[0].times:
+            with sqlite3.connect(rec.path, timeout=0) as conn:
+                conn.execute("INSERT INTO channels VALUES (3, 'Globe')")
+        add_play(channel, song, moment)
+
+    monkeypatch.setattr(lib, "_add_play", write_and_add)
+    lib.refresh()
+    assert len(lib.channels[0]) == len(ROUND)
+
+
 def test_new_plays_are_picked_up(rec: Recording, monkeypatch: pytest.MonkeyPatch):
     rec.play(["A"])
     lib = rec.library()

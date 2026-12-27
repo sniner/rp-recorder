@@ -14,6 +14,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, tzinfo
 from statistics import median
+from typing import Any
 
 HOUR = 3600.0
 DAY = 24 * HOUR
@@ -25,6 +26,8 @@ MAX_TRACK = 30 * 60
 LONG_PAUSE = DAY
 # How often to look for new plays, in seconds
 REFRESH_INTERVAL = 10
+# Rows per query. rp-track cannot write while a query is running and gives up after 5 s.
+BATCH = 20_000
 
 _PLAIN = str.maketrans(
     {"‘": "'", "’": "'", "“": '"', "”": '"', "‐": "-", "‑": "-", "–": "-", "—": "-"}
@@ -179,17 +182,19 @@ class Library:
         for number, name in conn.execute("SELECT channel, name FROM channels"):
             self.channels.setdefault(number, ChannelLog(number, name)).name = name
 
-        for row in conn.execute(
+        for row in self._batches(
+            conn,
             "SELECT track, artist, title, album, year, cover FROM tracks "
-            "WHERE track > ? ORDER BY track",
-            (self._last_track,),
+            "WHERE track > ? ORDER BY track LIMIT ?",
+            self._last_track,
         ):
             self._add_track(Track(*row[:5], cover=row[5] or ""))
 
-        for rowid, text, channel, track in conn.execute(
+        for rowid, text, channel, track in self._batches(
+            conn,
             "SELECT rowid, time, channel, track FROM playlists "
-            "WHERE rowid > ? ORDER BY rowid",
-            (self._last_play,),
+            "WHERE rowid > ? ORDER BY rowid LIMIT ?",
+            self._last_play,
         ):
             song = self._song_of.get(track)
             if song is None:
@@ -197,6 +202,15 @@ class Library:
                 break
             self._add_play(channel, song, self._timestamp(text))
             self._last_play = rowid
+
+    @staticmethod
+    def _batches(
+        conn: sqlite3.Connection, sql: str, last: int
+    ) -> Iterator[tuple[Any, ...]]:
+        """The rows after the id `last`, without a lock on the database in between."""
+        while rows := conn.execute(sql, (last, BATCH)).fetchall():
+            yield from rows
+            last = rows[-1][0]
 
     def _add_track(self, track: Track) -> None:
         artist, title = artist_key(track.artist), normalize(track.title)

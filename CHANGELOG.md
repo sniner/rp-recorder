@@ -2,6 +2,12 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Fixed
+- **`rp-web`** kept `rp-track` from writing while it read a large database at its start; `rp-track`
+  reported "database is locked" and tried again a few seconds later
+
 ## [0.3.0] - 2026-12-27
 
 ### Added
