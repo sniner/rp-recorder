@@ -2,6 +2,15 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Added
+- **Deleted covers**: when Radio Paradise plays a song, `rp-track` also stores its cover for the
+  other tracks of the same album if theirs no longer exists
+
+### Fixed
+- **`rp-web`** showed a replaced cover only after a restart
+
 ## [0.3.1] - 2026-12-27
 
 ### Added

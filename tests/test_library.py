@@ -110,6 +110,19 @@ def test_spellings_and_releases_are_one_song(rec: Recording):
     assert {s.id for s in lib.artists[song.artist_id]} == {first, other}
 
 
+def test_a_replaced_cover_is_noticed(rec: Recording, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(library, "REFRESH_INTERVAL", 0)
+    track = rec.track("A")
+    lib = rec.library()
+    with sqlite3.connect(rec.path) as conn:
+        conn.execute("UPDATE tracks SET cover='new.jpg' WHERE track=?", (track,))
+    lib.refresh()
+    song = lib.song(track)
+    assert song is not None
+    assert song.latest.cover == "new.jpg"
+    assert [t.cover for t in lib.albums[track]] == ["new.jpg"]
+
+
 def test_an_artist_called_the_the():
     assert library.artist_key("The The") == "the"
     assert library.artist_key("The ") == "the"

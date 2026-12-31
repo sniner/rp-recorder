@@ -15,6 +15,8 @@ from typing import Any
 import httpx2
 
 from rprecorder import config
+from rprecorder.covers import Covers
+from rprecorder.library import album_key
 
 logger = logging.getLogger(__name__)
 
@@ -231,6 +233,18 @@ class RPTrackDatabase:
     def set_cover(self, track: int, cover: str) -> None:
         self._exec("UPDATE tracks SET cover=? WHERE track=?", (cover, track))
 
+    def replace_cover(self, track: int, old: str | None, new: str) -> None:
+        """Like set_cover(), unless the cover is no longer the old one."""
+        self._exec(
+            "UPDATE tracks SET cover=? WHERE track=? AND cover IS ?", (new, track, old)
+        )
+
+    def get_album(self, artist: str, album: str) -> Sequence[sqlite3.Row]:
+        """All tracks of an album, in any spelling of its name and the artist."""
+        key = album_key(artist, album)
+        rows = self._query_all("SELECT track, artist, album, cover FROM tracks")
+        return [r for r in rows if album_key(r["artist"], r["album"]) == key]
+
     def add_to_playlist(self, channel: int, track: int) -> None:
         last = self._query_one(
             # By rowid, not by time: local times repeat when DST ends
@@ -289,8 +303,10 @@ class RPTrackRecorder:
         db: RPTrackDatabase,
         channel: config.ChannelCfg,
         conf: config.TrackingCfg,
+        covers: Covers,
     ):
         self.db = db
+        self.covers = covers
         self.channel = channel
         self._url = conf.url.replace("{chan}", str(channel.id))
         self._cancel = threading.Event()
@@ -367,6 +383,13 @@ class RPTrackRecorder:
         self.db.add_to_playlist(self.channel.id, row["track"])
         if track.cover and track.cover != row["cover"]:
             self.db.set_cover(row["track"], track.cover)
+        if shared := self.covers.share(track.artist, track.album, track.cover):
+            logger.info(
+                "[%s] replaced the deleted cover of %d other track(s) of the album %s",
+                self.channel.name,
+                shared,
+                track.album,
+            )
 
     def record(self) -> None:
         logger.debug("[%s] tracking started", self.channel.name)
@@ -395,4 +418,9 @@ def create(
 ) -> list[RPTrackRecorder]:
     db = RPTrackDatabase(conf.database, channels, conf.timezone)
     db.open()
-    return [RPTrackRecorder(db, channel, conf) for channel in channels]
+    client = httpx2.Client(
+        headers={"User-Agent": user_agent(conf.contact)},
+        follow_redirects=True,
+    )
+    covers = Covers(db, client)
+    return [RPTrackRecorder(db, channel, conf, covers) for channel in channels]

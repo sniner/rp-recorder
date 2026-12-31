@@ -118,6 +118,10 @@ Example: track all configured channels until interrupted with `Ctrl-C`:
 $ uv run rp-track --config rp.toml
 ```
 
+Radio Paradise deletes old covers from time to time. `rp-track` stores the current link
+each time a song is played. It also checks the links of the other tracks of the
+same album and replaces those that no longer work.
+
 `rp-track --health` checks a running `rp-track` that uses the same configuration
 file. It exits with 0 if all channels are tracked, and with 1 if not.
 

@@ -8,6 +8,7 @@ import httpx2
 import pytest
 
 from rprecorder import config, tracker
+from rprecorder.covers import Covers
 
 ROCK = config.ChannelCfg(id=2, name="RockIt!")
 
@@ -75,8 +76,25 @@ def make_conf(path: pathlib.Path, contact: str | None = None) -> config.Tracking
     )
 
 
-def track(path: pathlib.Path, *payloads: Any) -> FakeApi:
+class FakeImages:
+    """The server with the covers: knows the status of each link, 200 by default."""
+
+    def __init__(self, status: dict[str, int] | None = None):
+        self.status = status or {}
+        self.checked: list[str] = []
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        assert request.method == "HEAD"
+        self.checked.append(str(request.url))
+        return httpx2.Response(self.status.get(str(request.url), 200))
+
+
+def track(
+    path: pathlib.Path, *payloads: Any, images: FakeImages | None = None
+) -> FakeApi:
     (rec,) = tracker.create(make_conf(path), [ROCK])
+    transport = httpx2.MockTransport(images or FakeImages())
+    rec.covers = Covers(rec.db, httpx2.Client(transport=transport))
     api = FakeApi(*payloads)
     api.recorder = rec
     rec._client = httpx2.Client(
@@ -138,6 +156,47 @@ def test_database_of_the_first_version_is_continued(tmp_path: pathlib.Path):
     # The song was already the last one played: no second entry, but a new cover
     assert query(db, "SELECT count(*) FROM playlists") == [(2,)]
     assert query(db, "SELECT cover FROM tracks WHERE track=17") == [(SONG["cover"],)]
+
+
+OLD = "https://example.com/old.jpg"
+NEW = "https://example.com/new.jpg"
+
+
+def covers_after(path: pathlib.Path, images: FakeImages) -> dict[str, str]:
+    """Play two songs of an album, the second with a new cover."""
+    first = SONG | {"title": "First", "artist": "The Artist", "cover": OLD}
+    second = SONG | {"title": "Second", "cover": NEW}
+    elsewhere = SONG | {"title": "Third", "album": "Other", "cover": OLD}
+    fourth = first | {"title": "Fourth", "cover": NEW}
+    track(path, first, elsewhere, second, fourth, images=images)
+    return dict(query(path, "SELECT title, cover FROM tracks"))
+
+
+def test_a_new_cover_replaces_deleted_ones_of_the_album(tmp_path: pathlib.Path):
+    images = FakeImages({OLD: 404})
+    covers = covers_after(tmp_path / "rp.db", images)
+    assert covers == {"First": NEW, "Second": NEW, "Third": OLD, "Fourth": NEW}
+    # The fourth song did not lead to another check
+    assert images.checked == [OLD, NEW]
+
+
+@pytest.mark.parametrize(
+    "status",
+    [{}, {OLD: 503}, {OLD: 403}, {OLD: 404, NEW: 404}, {OLD: 404, NEW: 500}],
+)
+def test_covers_stay_unless_there_is_a_better_one(
+    tmp_path: pathlib.Path, status: dict[str, int]
+):
+    images = FakeImages(status)
+    covers = covers_after(tmp_path / "rp.db", images)
+    assert OLD in images.checked
+    assert covers["First"] == OLD
+
+
+def test_a_missing_cover_is_filled_in(tmp_path: pathlib.Path):
+    db = tmp_path / "rp.db"
+    track(db, SONG | {"cover": ""}, SONG | {"title": "New"})
+    assert query(db, "SELECT DISTINCT cover FROM tracks") == [(SONG["cover"],)]
 
 
 def test_silent_channel(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch):

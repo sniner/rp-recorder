@@ -46,7 +46,11 @@ def artist_key(name: str) -> str:
     return name.removeprefix("the ") or name
 
 
-@dataclass(frozen=True)
+def album_key(artist: str, album: str) -> tuple[str, str]:
+    return artist_key(artist), normalize(album)
+
+
+@dataclass
 class Track:
     """A row of the table tracks: one spelling of a song on one release."""
 
@@ -141,6 +145,7 @@ class Library:
         self.songs: dict[int, Song] = {}
         self.artists: dict[int, list[Song]] = {}
         self.albums: dict[int, list[Track]] = {}
+        self._tracks: dict[int, Track] = {}
         self._song_of: dict[int, Song] = {}  # by track id
         self._album_of: dict[int, int] = {}  # by track id
         self._song_keys: dict[str, Song] = {}  # by "artist - title"
@@ -181,6 +186,15 @@ class Library:
     def _read(self, conn: sqlite3.Connection) -> None:
         for number, name in conn.execute("SELECT channel, name FROM channels"):
             self.channels.setdefault(number, ChannelLog(number, name)).name = name
+
+        # rp-track replaces the covers of known tracks, too
+        for number, cover in self._batches(
+            conn,
+            "SELECT track, cover FROM tracks WHERE track > ? ORDER BY track LIMIT ?",
+            0,
+        ):
+            if known := self._tracks.get(number):
+                known.cover = cover or ""
 
         for row in self._batches(
             conn,
@@ -223,10 +237,11 @@ class Library:
             self.songs[song.id] = song
             self.artists.setdefault(artist_id, []).append(song)
         song.tracks.append(track)
+        self._tracks[track.id] = track
         self._song_of[track.id] = song
 
         if track.album.strip():
-            key = (artist, normalize(track.album))
+            key = album_key(track.artist, track.album)
             album_id = self._album_keys.setdefault(key, track.id)
             self._album_of[track.id] = album_id
             self.albums.setdefault(album_id, []).append(track)
