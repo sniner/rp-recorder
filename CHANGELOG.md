@@ -2,7 +2,7 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [0.3.2] - 2026-12-31
 
 ### Added
 - **Deleted covers**: when Radio Paradise plays a song, `rp-track` also stores its cover for the
