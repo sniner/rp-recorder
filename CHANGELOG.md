@@ -2,6 +2,11 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Fixed
+- **`rp-web`** showed the Listen button on the page of a channel lower than the channel name
+
 ## [0.3.2] - 2026-12-31
 
 ### Added

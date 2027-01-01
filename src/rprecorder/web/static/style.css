@@ -147,6 +147,8 @@ h2:first-child { margin-top: 0; }
 .tabs [aria-current] { color: var(--ink); font-weight: 600; border-bottom: 2px solid var(--link); }
 .stepper { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1.5rem; }
 .stepper h1 { margin: 0; }
+/* The baseline of the button is the bottom edge of its icon, not that of its label */
+.stepper .listen { align-self: center; }
 .log { list-style: none; margin: 1rem 0; padding: 0; max-width: 44rem; }
 .log li { display: grid; grid-template-columns: 3.2rem 1fr; align-items: center; scroll-margin-top: 30vh; border-radius: 6px; }
 .log li.marked { background: var(--hover); }
